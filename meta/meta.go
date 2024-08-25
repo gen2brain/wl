@@ -1,0 +1,102 @@
+// Package meta provides facilities for working with Wayland protocol
+// definitions written in XML.
+//
+// The Wayland protocol DTD (Document Type Definition) can be found in the
+// upstream Wayland repository.
+package meta
+
+import "encoding/xml"
+
+const (
+	TypeInt    Type = "int"
+	TypeUint   Type = "uint"
+	TypeFixed  Type = "fixed"
+	TypeString Type = "string"
+	TypeObject Type = "object"
+	TypeNewId  Type = "new_id"
+	TypeArray  Type = "array"
+	TypeFd     Type = "fd"
+)
+
+type Protocol struct {
+	Name        string      `xml:"name,attr"`
+	Copyright   string      `xml:"copyright"`
+	Description Description `xml:"description"`
+
+	Interfaces []Interface `xml:"interface"`
+}
+
+type Description struct {
+	Content string `xml:",chardata"`
+	Summary string `xml:"summary,attr"`
+}
+
+type Interface struct {
+	Name        string      `xml:"name,attr"`
+	Version     int         `xml:"version,attr"`
+	Description Description `xml:"description"`
+
+	Requests []Request `xml:"request"`
+	Event    []Event   `xml:"event"`
+	Enum     []Enum    `xml:"enum"`
+}
+
+type Request struct {
+	Name            string      `xml:"name,attr"`
+	Description     Description `xml:"description"`
+	Since           int         `xml:"since,attr"`
+	DeprecatedSince int         `xml:"deprecated-since,attr"`
+
+	Type string `xml:"type,attr"`
+	Args []Arg  `xml:"arg"`
+}
+
+type Arg struct {
+	Name        string      `xml:"name,attr"`
+	Summary     string      `xml:"summary,attr"`
+	Description Description `xml:"description"`
+
+	Type      Type   `xml:"type,attr"`
+	Interface string `xml:"interface,attr"`
+	Enum      string `xml:"enum,attr"`
+	Nullable  bool   `xml:"allow-null,attr"`
+}
+
+type Type string
+
+type Event Request
+
+type Enum struct {
+	Name        string      `xml:"name,attr"`
+	Description Description `xml:"description"`
+	Since       int         `xml:"since,attr"`
+	Bitfield    bool        `xml:"bitfield,attr"`
+
+	Entries []Entry `xml:"entry"`
+}
+
+type Entry struct {
+	Name            string      `xml:"name,attr"`
+	Description     Description `xml:"description"`
+	Summary         string      `xml:"summary,attr"`
+	Since           int         `xml:"since,attr"`
+	DeprecatedSince int         `xml:"deprecated-since,attr"`
+
+	Value string `xml:"value,attr"`
+}
+
+// Parse attempts to parse a Wayland protocol definition XML.
+func Parse(data []byte) (Protocol, error) {
+	var proto Protocol
+	return proto, xml.Unmarshal(data, &proto)
+}
+
+// Type returns the Go type that represents the enum. If the enum is a bitfield
+// its type should be `uint32`, otherwise, it should be `int32`.
+func (e Enum) Type() string {
+	if e.Bitfield {
+		return "uint32"
+	} else {
+		return "int32"
+	}
+}

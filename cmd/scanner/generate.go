@@ -120,16 +120,16 @@ func writeDescription(ctx genCtx, desc meta.Description) {
 	if desc.HasSummary() {
 		summary := capitalize(desc.Summary)
 		if desc.HasContent() {
-			ctx.buf.WriteString(fmt.Sprintf("// # %s\n//\n", summary))
+			ctx.WriteFmt("// # %s\n//\n", summary)
 		} else {
-			ctx.buf.WriteString(fmt.Sprintf("// %s\n", summary))
+			ctx.WriteFmt("// %s\n", summary)
 		}
 	}
 
 	if desc.HasContent() {
 		lines := wrapText(desc.Content, commentLength)
 		for _, line := range lines {
-			ctx.buf.WriteString(fmt.Sprintf("// %s\n", line))
+			ctx.WriteFmt("// %s\n", line)
 		}
 	}
 }
@@ -141,14 +141,12 @@ func writeEnum(ctx genCtx, enum meta.Enum) {
 
 	// Write the description (if any) and type declaration for the enum.
 	writeDescription(ctx, enum.Description)
-	ctx.buf.WriteString(fmt.Sprintf("type %s %s\n\n", fullName, enum.Type()))
+	ctx.WriteFmt("type %s %s\n\n", fullName, enum.Type())
 
 	if enum.Since >= 1 {
-		ctx.buf.WriteString(
-			fmt.Sprintf(
-				"const %sSince int = %d\n\n",
-				fullName, enum.Since,
-			),
+		ctx.WriteFmt(
+			"const %sSince int = %d\n\n",
+			fullName, enum.Since,
 		)
 	}
 
@@ -156,7 +154,7 @@ func writeEnum(ctx genCtx, enum meta.Enum) {
 	//
 	// First, write out all of the entries themselves. Values for `since` can be
 	// written afterward in a separate group of constants.
-	ctx.buf.WriteString("const (\n")
+	ctx.WriteString("const (\n")
 	for _, entry := range enum.Entries {
 		entryName := camelCase(entry.Name)
 		hasDescription := !entry.Description.Empty()
@@ -169,43 +167,37 @@ func writeEnum(ctx genCtx, enum meta.Enum) {
 		// If this entry has a description, then it should be given additional
 		// space between other entries.
 		if hasDescription {
-			ctx.buf.WriteByte('\n')
+			ctx.WriteByte('\n')
 			writeDescription(ctx, entry.Description)
 		}
 		if entry.DeprecatedSince >= 1 {
-			ctx.buf.WriteString(
-				fmt.Sprintf(
-					"//\n// Deprecated: This entry was deprecated in version %d.\n",
-					entry.DeprecatedSince,
-				),
+			ctx.WriteFmt(
+				"//\n// Deprecated: This entry was deprecated in version %d.\n",
+				entry.DeprecatedSince,
 			)
 		}
-		ctx.buf.WriteString(
-			fmt.Sprintf(
-				"%s%s %s = %s %s\n",
-				fullName, entryName, fullName, entry.Value, summary,
-			),
+		ctx.WriteFmt(
+			"%s%s %s = %s %s\n",
+			fullName, entryName, fullName, entry.Value, summary,
 		)
 		if hasDescription {
-			ctx.buf.WriteByte('\n')
+			ctx.WriteByte('\n')
 		}
 	}
-	ctx.buf.WriteByte('\n')
+	ctx.WriteByte('\n')
 
 	// Write out constants for `since`.
 	for _, entry := range enum.Entries {
 		entryName := camelCase(entry.Name)
 
 		if entry.Since >= 1 {
-			ctx.buf.WriteString(
-				fmt.Sprintf(
-					"%s%sSince int = %d\n",
-					fullName, entryName, entry.Since,
-				),
+			ctx.WriteFmt(
+				"%s%sSince int = %d\n",
+				fullName, entryName, entry.Since,
 			)
 		}
 	}
-	ctx.buf.WriteString(")\n\n")
+	ctx.WriteString(")\n\n")
 }
 
 // writeInterface writes unformatted Go source code for the given Wayland
@@ -217,11 +209,9 @@ func writeInterface(ctx genCtx, iface meta.Interface) {
 	ifaceName := fixupIdent(ctx, iface.Name)
 
 	// Write a constant containing the interface's version.
-	ctx.buf.WriteString(
-		fmt.Sprintf(
-			"const %sVersion int = %d\n\n",
-			ifaceName, iface.Version,
-		),
+	ctx.WriteFmt(
+		"const %sVersion int = %d\n\n",
+		ifaceName, iface.Version,
 	)
 
 	// Generate the code for each of the interface's enums, if any.
@@ -236,16 +226,28 @@ func writeProtocol(ctx genCtx, proto meta.Protocol, packageName string) {
 	// Write the protocol description (if any) and copyright/license info.
 	if !proto.Description.Empty() {
 		writeDescription(ctx, proto.Description)
-		ctx.buf.WriteString("//\n")
+		ctx.WriteString("//\n")
 	}
 	for _, line := range strings.Split(proto.Copyright, "\n") {
 		line = strings.Trim(line, " \t")
-		ctx.buf.WriteString(fmt.Sprintf("// %s\n", line))
+		ctx.WriteFmt("// %s\n", line)
 	}
-	ctx.buf.WriteString(fmt.Sprintf("package %s\n", packageName))
+	ctx.WriteFmt("package %s\n", packageName)
 
 	// Generate the code for each of the protocol's interfaces.
 	for _, iface := range proto.Interfaces {
 		writeInterface(ctx, iface)
 	}
+}
+
+func (ctx genCtx) WriteByte(b byte) error {
+	return ctx.buf.WriteByte(b)
+}
+
+func (ctx genCtx) WriteFmt(fmtStr string, args ...any) (int, error) {
+	return ctx.buf.WriteString(fmt.Sprintf(fmtStr, args...))
+}
+
+func (ctx genCtx) WriteString(str string) (int, error) {
+	return ctx.buf.WriteString(str)
 }

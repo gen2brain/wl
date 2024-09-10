@@ -91,6 +91,22 @@ func Parse(data []byte) (Protocol, error) {
 	return proto, xml.Unmarshal(data, &proto)
 }
 
+// Empty returns whether or not this description is empty (i.e. it has neither
+// a summary nor content.)
+func (d Description) Empty() bool {
+	return !d.HasContent() && !d.HasSummary()
+}
+
+// HasContent returns whether or not this description has any main content.
+func (d Description) HasContent() bool {
+	return d.Content != ""
+}
+
+// HasSummary returns whether or not this description has a summary.
+func (d Description) HasSummary() bool {
+	return d.Summary != ""
+}
+
 // Type returns the Go type that represents the enum. If the enum is a bitfield
 // its type should be `uint32`, otherwise, it should be `int32`.
 func (e Enum) Type() string {

@@ -37,8 +37,8 @@ type Interface struct {
 	Description Description `xml:"description"`
 
 	Requests []Request `xml:"request"`
-	Event    []Event   `xml:"event"`
-	Enum     []Enum    `xml:"enum"`
+	Events   []Event   `xml:"event"`
+	Enums    []Enum    `xml:"enum"`
 }
 
 type Request struct {

@@ -154,8 +154,9 @@ func writeEnum(ctx genCtx, enum meta.Enum) {
 	//
 	// First, write out all of the entries themselves. Values for `since` can be
 	// written afterward in a separate group of constants.
+	anySince := false
 	ctx.WriteString("const (\n")
-	for _, entry := range enum.Entries {
+	for i, entry := range enum.Entries {
 		entryName := camelCase(entry.Name)
 		hasDescription := !entry.Description.Empty()
 
@@ -180,21 +181,27 @@ func writeEnum(ctx genCtx, enum meta.Enum) {
 			"%s%s %s = %s %s\n",
 			fullName, entryName, fullName, entry.Value, summary,
 		)
-		if hasDescription {
+		if hasDescription && i < len(enum.Entries)-1 {
 			ctx.WriteByte('\n')
 		}
-	}
-	ctx.WriteByte('\n')
-
-	// Write out constants for `since`.
-	for _, entry := range enum.Entries {
-		entryName := camelCase(entry.Name)
 
 		if entry.Since >= 1 {
-			ctx.WriteFmt(
-				"%s%sSince int = %d\n",
-				fullName, entryName, entry.Since,
-			)
+			anySince = true
+		}
+	}
+
+	// Write out constants for `since`.
+	if anySince {
+		ctx.WriteByte('\n')
+		for _, entry := range enum.Entries {
+			entryName := camelCase(entry.Name)
+
+			if entry.Since >= 1 {
+				ctx.WriteFmt(
+					"%s%sSince int = %d\n",
+					fullName, entryName, entry.Since,
+				)
+			}
 		}
 	}
 	ctx.WriteString(")\n\n")

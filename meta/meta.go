@@ -16,6 +16,8 @@ const (
 	TypeNewId  Type = "new_id"
 	TypeArray  Type = "array"
 	TypeFd     Type = "fd"
+
+	ReqDestructor string = "destructor"
 )
 
 type Protocol struct {

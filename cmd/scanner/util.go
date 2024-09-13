@@ -10,6 +10,40 @@ import (
 	"unicode"
 )
 
+// keywordFixes contains a list of Go keywords and alternative strings they can
+// be replaced with (should they appear as e.g. an argument name in an event or
+// request.)
+var keywordFixes = map[string]string{
+	// Underscore prefix
+	"case":    "_case",
+	"chan":    "_chan",
+	"const":   "_const",
+	"default": "_default",
+	"defer":   "_defer",
+	"else":    "_else",
+	"for":     "_for",
+	"go":      "_go",
+	"goto":    "_goto",
+	"if":      "_if",
+	"import":  "_import",
+	"map":     "_map",
+	"range":   "_range",
+	"select":  "_select",
+	"struct":  "_struct",
+	"switch":  "_switch",
+	"var":     "_var",
+
+	// Shortened/modified
+	"break":       "brk",
+	"continue":    "cont",
+	"fallthrough": "fallthru",
+	"func":        "fn",
+	"interface":   "iface",
+	"package":     "pkg",
+	"return":      "ret",
+	"type":        "typ",
+}
+
 // camelCase converts an identifier from snake_case to camelCase.
 func camelCase(str string) string {
 	parts := strings.Split(str, "_")
@@ -57,6 +91,15 @@ func capitalize(str string) string {
 func die(msg ...any) {
 	fmt.Println(msg...)
 	os.Exit(1)
+}
+
+// fixKeyword replaces the given string with a slightly modified version if it
+// overlaps with a normal Go keyword, i.e. "interface" -> "iface".
+func fixKeyword(str string) string {
+	if kwFix, ok := keywordFixes[str]; ok {
+		return kwFix
+	}
+	return str
 }
 
 // mapIter iterates over a map with a constant iteration order by sorting its

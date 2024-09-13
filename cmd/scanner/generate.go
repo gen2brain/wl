@@ -10,251 +10,392 @@ import (
 	"github.com/tesselslate/wl/meta"
 )
 
-// TODO: There are a lot of considerations for how to format comments better.
-//
-// - Convert identifiers from snake_case to CamelCase?
-// - Handle package name? e.g. wl_surface -> wl.Surface
-//   - Omit package name if in the same package
-// - Avoid capitalizing certain words? (e.g. libxkbcommon)
-
-type genCtx struct {
-	buf       *bytes.Buffer
-	namespace string
-
-	iface *meta.Interface
+// ctx contains all shared state used during code generation for a given
+// Wayland protocol.
+type ctx struct {
+	buf   bytes.Buffer
+	proto meta.Protocol
+	opts  genOptions
 }
 
-// commentLength contains the length which comment lines should attempted to be
-// wrapped to in the generated source code.
-//
-// Comments may be indented one level by formatting the source code.
-const commentLength = 80
+// path contains the "path" for which code is currently being generated (i.e.
+// interface -> [event|request|enum] -> ...)
+type path []string
 
-// generate attempts to produce formatted Go source code for a given Wayland
+// generate attempts to generate formatted Go source code for the given Wayland
 // protocol.
-func generate(proto meta.Protocol, packageName string) ([]byte, error) {
-	ctx := genCtx{
-		buf:       &bytes.Buffer{},
-		namespace: packageName,
+func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
+	ctx := ctx{
+		buf:   bytes.Buffer{},
+		proto: proto,
+		opts:  opts,
+	}
+	path := newPath(proto)
+
+	// Write the header for the source file (copyright, doc comment, package.)
+	writeCopyright(&ctx)
+	if ctx.opts.packageDoc {
+		writeDescription(&ctx, proto.Description)
+	}
+	writePackage(&ctx)
+
+	// Write code for each interface in the protocol. Strip out the namespace
+	// from each interface's name.
+	for _, iface := range proto.Interfaces {
+		path := path.Interface(iface)
+		if ctx.ShouldIgnore(path) {
+			continue
+		}
+
+		name, ok := strings.CutPrefix(iface.Name, ctx.opts.namespace+"_")
+		if !ok {
+			die(path, "interface in wrong namespace")
+		}
+		iface.Name = name
+
+		writeInterface(&ctx, path, iface)
 	}
 
-	writeProtocol(ctx, proto, packageName)
-	return format.Source(ctx.buf.Bytes())
+	src, err := format.Source(ctx.buf.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("format source: %w", err)
+	}
+	return src, nil
 }
 
-// camelCase converts the given string from snake_case to CamelCase.
-func camelCase(ident string) string {
-	parts := strings.Split(ident, "_")
-	for i, part := range parts {
-		first := true
-		parts[i] = strings.Map(func(c rune) rune {
-			if first {
-				first = false
-				return unicode.ToTitle(c)
-			} else {
-				return unicode.ToLower(c)
-			}
-		}, part)
+// writeCopyright writes the copyright notice of a Wayland protocol to the top
+// of a Go source file.
+func writeCopyright(ctx *ctx) {
+	text := ctx.proto.Copyright
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		ctx.Fmt("// %s\n", line)
 	}
-	return strings.Join(parts, "")
+
+	// Include a newline after the comment so that it cannot be interpreted as
+	// a doc comment for the package.
+	ctx.Byte('\n')
 }
 
-// capitalize returns the provided text but with the first word (if it is not an
-// identifier) capitalized.
-func capitalize(text string) string {
-	if len(text) == 0 {
-		return ""
-	}
+// writeDescription writes a Go doc comment containing text from the given
+// Wayland protocol description element.
+//
+// The final `deprecatedSince` argument is optional and can be used to include a
+// line at the end of the doc comment stating that this item has been deprecated
+// since a specific version.
+//
+// TODO: Attempt to clean up Wayland protocol identifiers (e.g. wl_display) to
+// instead correspond to their Go names.
+func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
+	// If the description only has one component (either a summary or body),
+	// write just that text without any header. If it has both, the summary
+	// should be written as a header with a trailing '#'.
+	hasBody := desc.HasContent()
+	hasSummary := desc.HasSummary()
 
-	word, _, _ := strings.Cut(text, " ")
-	if strings.Contains(word, "_") {
-		return text
-	}
-
-	first := true
-	return strings.Map(func(c rune) rune {
-		if first {
-			first = false
-			return unicode.ToTitle(c)
+	if hasSummary {
+		if hasBody {
+			ctx.Fmt("// # %s\n//\n", capitalize(desc.Summary))
 		} else {
-			return unicode.ToLower(c)
-		}
-	}, text)
-}
-
-// fixupIdent transforms an identifier (e.g. wl_surface) from a Wayland protocol
-// to remove the namespace and convert from snake_case to CamelCase.
-func fixupIdent(ctx genCtx, ident string) string {
-	ident, _ = strings.CutPrefix(ident, ctx.namespace+"_")
-	return camelCase(ident)
-}
-
-// wrapText attempts to wrap the provided text into one or more lines with
-// the given line length limit. If a word is too long to fit within the length
-// limit, it will be put on its own line.
-func wrapText(text string, length int) []string {
-	var lines []string
-
-	line := strings.Builder{}
-	for _, word := range strings.Fields(text) {
-		if len(word)+line.Len() >= length {
-			lines = append(lines, line.String())
-			line.Reset()
-		}
-
-		if line.Len() > 0 {
-			line.WriteByte(' ')
-		}
-		line.WriteString(word)
-	}
-	lines = append(lines, line.String())
-
-	return lines
-}
-
-// writeDescription writes a comment with the contents of the given description.
-func writeDescription(ctx genCtx, desc meta.Description) {
-	// If there is a summary (which should be one short line), it should be
-	// written first. If there is a longer description which follows, it should
-	// be made into a header and given an extra line of spacing below.
-	if desc.HasSummary() {
-		summary := capitalize(desc.Summary)
-		if desc.HasContent() {
-			ctx.WriteFmt("// # %s\n//\n", summary)
-		} else {
-			ctx.WriteFmt("// %s\n", summary)
+			ctx.Fmt("// %s\n", capitalize(desc.Summary))
 		}
 	}
 
-	if desc.HasContent() {
-		lines := wrapText(desc.Content, commentLength)
+	if hasBody {
+		// The body of a description consists of character data inside its XML
+		// element. Each line can have an arbitrary amount of indentation, but
+		// we want to preserve nested indentation (e.g. for lists.)
+		//
+		// We assume that the first line of the description content will have
+		// the level of indentation that we would like to strip away from every
+		// line.
+		//
+		// Description bodies will tend to have blank lines at their start or
+		// end, so those must also be removed.
+		lines := strings.Split(strings.ReplaceAll(desc.Content, "\t", ""), "\n")
+
+		// Remove the first line if it is blank.
+		if len(lines) == 0 {
+			return
+		}
+		if strings.TrimSpace(lines[0]) == "" {
+			lines = lines[1:]
+		}
+
+		// Remove the last line if it is blank.
+		if len(lines) == 0 {
+			return
+		}
+		if strings.TrimSpace(lines[len(lines)-1]) == "" {
+			lines = lines[:len(lines)-1]
+		}
+
+		indent := take(lines[0], func(c rune) bool {
+			return unicode.IsSpace(c)
+		})
+
 		for _, line := range lines {
-			ctx.WriteFmt("// %s\n", line)
+			line = strings.TrimPrefix(line, indent)
+			ctx.Fmt("// %s\n", line)
 		}
+	}
+
+	// If the caller provided a version from which this item was deprecated,
+	// include a deprecation notice for godoc at the end of the doc comment.
+	switch len(deprecatedSince) {
+	case 0:
+		return
+	case 1:
+		version := deprecatedSince[0]
+		if version == 0 {
+			return
+		}
+
+		if hasBody || hasSummary {
+			// Include a blank separator line.
+			ctx.String("//\n")
+		}
+		ctx.Fmt("// Deprecated: This item was deprecated in version %d.\n", version)
+	default:
+		panic("more than one deprecatedSince value provided")
 	}
 }
 
 // writeEnum writes unformatted Go source code for the given Wayland protocol
-// enumeration.
-func writeEnum(ctx genCtx, enum meta.Enum) {
-	fullName := fixupIdent(ctx, ctx.iface.Name) + camelCase(enum.Name)
-
-	// Write the description (if any) and type declaration for the enum.
+// enum. The caller should ensure that the provided enum has not been ignored by
+// the user via `-ignore`.
+func writeEnum(ctx *ctx, path path, enum meta.Enum, iface meta.Interface) {
+	// Write the type declaration for this enum.
 	writeDescription(ctx, enum.Description)
-	ctx.WriteFmt("type %s %s\n\n", fullName, enum.Type())
+	ctx.Fmt(
+		"type %s%s %s\n\n",
+		pascalCase(iface.Name), pascalCase(enum.Name), enum.Type(),
+	)
 
-	if enum.Since >= 1 {
-		ctx.WriteFmt(
-			"const %sSince int = %d\n\n",
-			fullName, enum.Since,
-		)
-	}
+	ctx.Fmt(
+		"const %s%sSince int = %d\n\n",
+		pascalCase(iface.Name), pascalCase(enum.Name),
+		enum.Since,
+	)
 
-	// Write the constants for each of the enum's entries.
-	//
-	// First, write out all of the entries themselves. Values for `since` can be
-	// written afterward in a separate group of constants.
-	anySince := false
-	ctx.WriteString("const (\n")
-	for i, entry := range enum.Entries {
-		entryName := camelCase(entry.Name)
-		hasDescription := !entry.Description.Empty()
+	// Write the enum constants and an implementation of fmt.Stringer.
+	writeEnumEntries(ctx, enum, iface)
+	writeEnumStringer(ctx, path, enum, iface)
+}
 
+// writeEnumEntries writes unformatted Go source code to declare constants for
+// each of the given Wayland protocol enum's entries.
+func writeEnumEntries(ctx *ctx, enum meta.Enum, iface meta.Interface) {
+	ctx.String("const (\n")
+	for _, entry := range enum.Entries {
 		var summary string
 		if entry.Summary != "" {
 			summary = fmt.Sprintf("// %s", capitalize(entry.Summary))
 		}
 
-		// If this entry has a description, then it should be given additional
-		// space between other entries.
-		if hasDescription {
-			ctx.WriteByte('\n')
-			writeDescription(ctx, entry.Description)
-		}
-		if entry.DeprecatedSince >= 1 {
-			ctx.WriteFmt(
-				"//\n// Deprecated: This entry was deprecated in version %d.\n",
-				entry.DeprecatedSince,
+		writeDescription(ctx, entry.Description, entry.DeprecatedSince)
+		ctx.Fmt(
+			"%s%s%s %s%s = %s %s\n",
+			pascalCase(iface.Name), pascalCase(enum.Name), pascalCase(entry.Name),
+			pascalCase(iface.Name), pascalCase(enum.Name),
+			entry.Value,
+			summary,
+		)
+
+		if entry.Since > 0 {
+			ctx.Fmt(
+				"%s%s%sSince int = %d\n",
+				pascalCase(iface.Name), pascalCase(enum.Name), pascalCase(entry.Name),
+				entry.Since,
 			)
 		}
-		ctx.WriteFmt(
-			"%s%s %s = %s %s\n",
-			fullName, entryName, fullName, entry.Value, summary,
-		)
-		if hasDescription && i < len(enum.Entries)-1 {
-			ctx.WriteByte('\n')
-		}
-
-		if entry.Since >= 1 {
-			anySince = true
-		}
 	}
+	ctx.String(")\n\n")
+}
 
-	// Write out constants for `since`.
-	if anySince {
-		ctx.WriteByte('\n')
-		for _, entry := range enum.Entries {
-			entryName := camelCase(entry.Name)
-
-			if entry.Since >= 1 {
-				ctx.WriteFmt(
-					"%s%sSince int = %d\n",
-					fullName, entryName, entry.Since,
-				)
-			}
-		}
+// writeEnumStringer writes unformatted Go source code to implement fmt.Stringer
+// for the given Wayland protocol enum.
+func writeEnumStringer(ctx *ctx, path path, enum meta.Enum, iface meta.Interface) {
+	strgen := stringer{
+		ctx:   ctx,
+		path:  path,
+		enum:  enum,
+		iface: iface,
 	}
-	ctx.WriteString(")\n\n")
+	strgen.Generate()
+}
+
+// writeEvent writes unformatted Go source code for the given Wayland protocol
+// event. The caller should ensure that the provided event has not been ignored
+// by the user via `-ignore`.
+func writeEvent(ctx *ctx, path path, event meta.Event, iface meta.Interface) {
+	// TODO
 }
 
 // writeInterface writes unformatted Go source code for the given Wayland
-// protocol interface.
-func writeInterface(ctx genCtx, iface meta.Interface) {
-	// TODO: Requests, events
+// protocol interface. The caller should ensure that the provided interface has
+// not been ignored by the user via `-ignore`.
+func writeInterface(ctx *ctx, path path, iface meta.Interface) {
+	writeInterfaceType(ctx, path, iface)
 
-	ctx.iface = &iface
-	ifaceName := fixupIdent(ctx, iface.Name)
-
-	// Write a constant containing the interface's version.
-	ctx.WriteFmt(
-		"const %sVersion int = %d\n\n",
-		ifaceName, iface.Version,
-	)
-
-	// Generate the code for each of the interface's enums, if any.
 	for _, enum := range iface.Enums {
-		writeEnum(ctx, enum)
+		path := path.Enum(enum)
+		if ctx.ShouldIgnore(path) {
+			continue
+		}
+		writeEnum(ctx, path, enum, iface)
+	}
+
+	for _, event := range iface.Events {
+		path := path.Event(event)
+		if ctx.ShouldIgnore(path) {
+			continue
+		}
+		writeEvent(ctx, path, event, iface)
+	}
+
+	for _, req := range iface.Requests {
+		path := path.Request(req)
+		if ctx.ShouldIgnore(path) {
+			continue
+		}
+		writeRequest(ctx, path, req, iface)
 	}
 }
 
-// writeProtocol writes unformatted Go source code for the given Wayland
-// protocol.
-func writeProtocol(ctx genCtx, proto meta.Protocol, packageName string) {
-	// Write the protocol description (if any) and copyright/license info.
-	if !proto.Description.Empty() {
-		writeDescription(ctx, proto.Description)
-		ctx.WriteString("//\n")
-	}
-	for _, line := range strings.Split(proto.Copyright, "\n") {
-		line = strings.Trim(line, " \t")
-		ctx.WriteFmt("// %s\n", line)
-	}
-	ctx.WriteFmt("package %s\n", packageName)
+// writeInterfaceType writes a struct definition and methods for the given
+// Wayland protocol interface.
+func writeInterfaceType(ctx *ctx, path path, iface meta.Interface) {
+	// TODO: template
+}
 
-	// Generate the code for each of the protocol's interfaces.
-	for _, iface := range proto.Interfaces {
-		writeInterface(ctx, iface)
+// writePackage writes the package header for the given Wayland protocol, as
+// well as all of the necessary imports for the generated code.
+func writePackage(ctx *ctx) {
+	// TODO: import wl package for other namespaces
+	var imports = [...]string{
+		"encoding/binary",
+		"errors",
+		"fmt",
+		"math",
+	}
+
+	ctx.Fmt("package %s\n\n", ctx.opts.namespace)
+
+	ctx.String("import (\n")
+	for _, pkg := range imports {
+		ctx.Fmt("\"%s\"\n", pkg)
+	}
+	ctx.String(")\n\n")
+
+	// TODO: Only import used packages. This works to silence unused package
+	// errors, but it would be better to just not import packages if they aren't
+	// required by the protocol we are generating code for.
+	ctx.String("var _ = binary.NativeEndian\n")
+	ctx.String("var _ = errors.New\n")
+	ctx.String("var _ = fmt.Errorf\n")
+	ctx.String("var _ = math.Float32frombits\n\n")
+}
+
+// writeRequest generates unformatted Go source code for the given Wayland
+// protocol request. The caller should ensure that the provided request has not
+// been ignored by the user via `-ignore`.
+func writeRequest(ctx *ctx, path path, req meta.Request, iface meta.Interface) {
+	// TODO
+}
+
+// Byte writes a single byte to the ctx's buffer. Byte is equivalent to
+// c.buf.WriteByte(b).
+func (c *ctx) Byte(b byte) {
+	c.buf.WriteByte(b)
+}
+
+// Fmt writes formatted text to the ctx's buffer. Fmt is equivalent to
+// c.buf.WriteString(fmt.Sprintf(format, args)).
+func (c *ctx) Fmt(format string, args ...any) {
+	c.buf.WriteString(fmt.Sprintf(format, args...))
+}
+
+// String writes a string to the ctx's buffer. String is equivalent to
+// c.buf.WriteString(str).
+func (c *ctx) String(str string) {
+	c.buf.WriteString(str)
+}
+
+// ShouldIgnore returns whether or not the given protocol item (interface,
+// request, event, enum) should be ignored.
+func (c *ctx) ShouldIgnore(p path) bool {
+	switch len(p) {
+	case 2: // [protocol, interface]
+		ignore, ok := c.opts.ignores[p[1]]
+		if ok && ignore.ignoreAll {
+			return true
+		}
+		return false
+	case 3: // [protocol, interface, enum|event|request]
+		ignore, ok := c.opts.ignores[p[1]]
+		if !ok {
+			return false
+		}
+
+		_, ok = ignore.idents[p[2]]
+		return ok
+	default:
+		return false
 	}
 }
 
-func (ctx genCtx) WriteByte(b byte) error {
-	return ctx.buf.WriteByte(b)
+// wlIdent returns the qualified identifier for the given item in the wl
+// package.
+//
+// If code is being generated for the base Wayland protocol, this function is
+// a no-op, otherwise, the identifier is prefixed with `wl.`
+func (c *ctx) wlIdent(ident string) string {
+	if c.opts.namespace != "wl" {
+		return "wl" + ident
+	} else {
+		return ident
+	}
 }
 
-func (ctx genCtx) WriteFmt(fmtStr string, args ...any) (int, error) {
-	return ctx.buf.WriteString(fmt.Sprintf(fmtStr, args...))
+// newPath creates a new path for the given protocol.
+func newPath(proto meta.Protocol) path {
+	return path{proto.Name}
 }
 
-func (ctx genCtx) WriteString(str string) (int, error) {
-	return ctx.buf.WriteString(str)
+// Arg adds an event/request argument to the given path and returns the new
+// extended path.
+func (p path) Arg(arg meta.Arg) path {
+	return append(p, arg.Name)
+}
+
+// Entry adds an enum entry to the given path and returns the new extended path.
+func (p path) Entry(entry meta.Entry) path {
+	return append(p, entry.Name)
+}
+
+// Enum adds an enum to the given path and returns the new extended path.
+func (p path) Enum(enum meta.Enum) path {
+	return append(p, enum.Name)
+}
+
+// Event adds an event to the given path and returns the new extended path.
+func (p path) Event(event meta.Event) path {
+	return append(p, event.Name)
+}
+
+// Interface adds an interface to the given path and returns the new extended
+// path.
+func (p path) Interface(iface meta.Interface) path {
+	return append(p, iface.Name)
+}
+
+// Request adds a request to the given path and returns the new extended path.
+func (p path) Request(req meta.Request) path {
+	return append(p, req.Name)
+}
+
+// String implements fmt.Stringer.
+func (p path) String() string {
+	return strings.Join(p, ".") + ":"
 }

@@ -399,7 +399,10 @@ func writeInterfaceDispatcherCase(ctx *ctx, path path, event meta.Event, iface m
 			)
 		case meta.TypeObject:
 			ctx.Fmt(
-				`%s := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
+				`%s, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
+                if !ok {
+                    return errors.New("object arg does not exist")
+                }
                 n += 4
                 `,
 				fixKeyword(camelCase(arg.Name)),

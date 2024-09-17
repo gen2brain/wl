@@ -72,7 +72,11 @@ func newObjmap() objmap {
 // Note: Destroy should only be called by auto-generated code. It is not
 // intended for general use.
 func (o *Object) Destroy() {
-	*o = o.dpy.obj.MakeInert(*o)
+	if o.id >= idServerStart && o.id <= idServerEnd {
+		o.dpy.obj.Delete(*o)
+	} else {
+		*o = o.dpy.obj.MakeInert(*o)
+	}
 }
 
 // Enqueue writes the given request into the message queue of the Object's
@@ -156,9 +160,7 @@ func (m *objmap) Delete(obj Object) {
 	delete(target, obj.id)
 }
 
-// Get attempts to retrieve the object with the specified ID from the objmap. If
-// an inert object exists with the given ID, it will not be returned and Get
-// will behave as if it does not exist.
+// Get attempts to retrieve the object with the specified ID from the objmap.
 func (m *objmap) Get(id uint32) (Object, bool) {
 	// targetMap will panic if given a null ID. Receiving null IDs is a common
 	// case when parsing protocol messages, so handling those cases gracefully
@@ -170,10 +172,6 @@ func (m *objmap) Get(id uint32) (Object, bool) {
 	target := m.targetMap(id)
 	obj, ok := target[id]
 
-	// Do not acknowledge the existence of inert objects.
-	if obj.inert {
-		return obj, false
-	}
 	return obj, ok
 }
 

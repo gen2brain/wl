@@ -233,7 +233,11 @@ func (d *Display) Flush() error {
 // GetObject attempts to get the Object with the specified ID. If no such object
 // exists in the Wayland connection, [wl.Null] will be returned.
 func (d *Display) GetObject(id uint32) (Object, bool) {
-	return d.obj.Get(id)
+	obj, ok := d.obj.Get(id)
+	if obj.inert {
+		return Null, false
+	}
+	return obj, ok
 }
 
 // NewObject creates a new Object with the specified ID, interface description,
@@ -454,7 +458,7 @@ func dispatchDisplay(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 0
+		n := 8
 		objectId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
 		if !ok {
 			return errors.New("object arg does not exist")
@@ -466,12 +470,12 @@ func dispatchDisplay(obj Object, op uint16, msg []byte, fd []int) error {
 		message_LenRound := (message_Len + 3) & ^uint32(0x3)
 		message := string(msg[n+4 : n+3+int(message_Len)])
 		n += 4 + int(message_LenRound)
-		dpy.handleError(objectId, code, message)
+		return dpy.handleError(objectId, code, message)
 	case 1:
-		n := 0
+		n := 8
 		id := binary.NativeEndian.Uint32(msg[n:])
 		n += 4
-		dpy.handleDeleteId(id)
+		return dpy.handleDeleteId(id)
 	}
 	return nil
 }

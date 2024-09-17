@@ -582,7 +582,9 @@ func writeInterfaceType(ctx *ctx, iface meta.Interface) {
         }
 
         `,
-			pascalCase(iface.Name), ctx.wlIdent("Interface"), iface.Name,
+			pascalCase(iface.Name),
+			ctx.wlIdent("Interface"),
+			ctx.opts.namespace+"_"+iface.Name,
 		)
 	} else {
 		ctx.String("// Note: Do not modify this variable.\n")

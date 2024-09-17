@@ -477,6 +477,11 @@ func writeInterfaceDispatcherCase(ctx *ctx, path path, event meta.Event, iface m
 	}
 
 	ctx.Fmt("%s)\n", strings.Join(args, ","))
+
+	// If this event is a destructor, then the object must be destroyed.
+	if event.Type == meta.ReqDestructor {
+		ctx.String("obj.Destroy()\n")
+	}
 }
 
 // writeInterfaceErrorStr writes the errorStr function for the given Wayland
@@ -910,6 +915,11 @@ func writeRequest(ctx *ctx, path path, opcode int, req meta.Request, iface meta.
         `,
 		ctx.wlIdent("Object"), opcode,
 	)
+
+	// If this request is a destructor, then the object must be destroyed.
+	if req.Type == meta.ReqDestructor {
+		ctx.String("(*Object)(o).Destroy()\n")
+	}
 
 	if ret != nil {
 		ctx.Fmt("return %s\n", fixKeyword(camelCase(ret.Name)))

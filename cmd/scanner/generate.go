@@ -364,7 +364,7 @@ func writeInterfaceDispatcherCase(ctx *ctx, path path, event meta.Event, iface m
 
 	// Write the code to extract each argument from the raw message.
 	fd := 0
-	ctx.Fmt("n := 0\n")
+	ctx.Fmt("n := 8\n")
 	for _, arg := range event.Args {
 		path := path.Arg(arg)
 

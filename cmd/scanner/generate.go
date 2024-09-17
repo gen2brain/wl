@@ -246,6 +246,7 @@ func writeInterface(ctx *ctx, path path, iface meta.Interface) {
 
 	if len(iface.Events) > 0 {
 		writeInterfaceDispatcher(ctx, path, iface)
+		writeInterfaceErrorStr(ctx, path, iface)
 		writeInterfaceListenerType(ctx, path, iface)
 	}
 
@@ -339,6 +340,7 @@ func writeInterfaceDispatcher(ctx *ctx, path path, iface meta.Interface) {
             }
             return %[3]s, nil
         }
+
         `,
 		pascalCase(iface.Name), len(iface.Events), fdGetter,
 	)
@@ -477,6 +479,38 @@ func writeInterfaceDispatcherCase(ctx *ctx, path path, event meta.Event, iface m
 	ctx.Fmt("%s)\n", strings.Join(args, ","))
 }
 
+// writeInterfaceErrorStr writes the errorStr function for the given Wayland
+// protocol interface.
+func writeInterfaceErrorStr(ctx *ctx, path path, iface meta.Interface) {
+	hasError := false
+	for _, enum := range iface.Enums {
+		if enum.Name == "error" {
+			hasError = true
+			break
+		}
+	}
+
+	if hasError {
+		ctx.Fmt(
+			`func errorStr%[1]s(code uint32) string {
+                return %[1]sError(code).String()
+            }
+
+            `,
+			pascalCase(iface.Name),
+		)
+	} else {
+		ctx.Fmt(
+			`func errorStr%[1]s(code uint32) string {
+                return fmt.Sprintf("invalid %[1]sError(%%d)", code)
+            }
+
+            `,
+			pascalCase(iface.Name),
+		)
+	}
+}
+
 // writeInterfaceListenerType writes an interface definition for the given
 // Wayland protocol interface's event handlers.
 func writeInterfaceListenerType(ctx *ctx, path path, iface meta.Interface) {
@@ -578,6 +612,7 @@ func writeInterfaceType(ctx *ctx, iface meta.Interface) {
             var %[1]sInterface = %[2]s{
             Dispatch: dispatch%[1]s,
             NumFd: numFds%[1]s,
+            ErrorStr: errorStr%[1]s,
             Name: "%[3]s",
         }
 

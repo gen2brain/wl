@@ -846,7 +846,7 @@ func writeRequest(ctx *ctx, path path, opcode int, req meta.Request, iface meta.
 			ctx.Fmt(
 				`binary.NativeEndian.PutUint32(_buf[n:], uint32(len(%[1]s)))
                 copy(_buf[n+4:], %[1]s)
-                n += 4 + ((len(%[1]s) + 3) & ^0x3)
+                n += 4 + ((len(%[1]s) + 4) & ^0x3)
                 `,
 				fixKeyword(camelCase(arg.Name)),
 			)
@@ -864,7 +864,7 @@ func writeRequest(ctx *ctx, path path, opcode int, req meta.Request, iface meta.
 					`
                     %[1]s := (*%[2]s)(o).GetDisplay().NewObject(0, %[1]sInterface, %[1]sVersion)
                     %[1]s_Id := %[1]s.GetId()
-                    %[1]s_IfaceLen := uint32(len(%[1]sInterface.Name))
+                    %[1]s_IfaceLen := uint32(len(%[1]sInterface.Name)) + 1
                     %[1]s_IfaceLenRound := int((%[1]s_IfaceLen + 3) & ^uint32(0x3))
                     binary.NativeEndian.PutUint32(_buf[n:], %[1]s_IfaceLen)
                     copy(_buf[n+4:], %[1]sInterface.Name)

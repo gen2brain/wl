@@ -165,7 +165,7 @@ func (o *Registry) Bind(name uint32, idInterface *Interface, idVersion uint32) O
 
 	id := (*Object)(o).GetDisplay().NewObject(0, idInterface, idVersion)
 	id_Id := id.GetId()
-	id_IfaceLen := uint32(len(idInterface.Name))
+	id_IfaceLen := uint32(len(idInterface.Name)) + 1
 	id_IfaceLenRound := int((id_IfaceLen + 3) & ^uint32(0x3))
 	binary.NativeEndian.PutUint32(_buf[n:], id_IfaceLen)
 	copy(_buf[n+4:], idInterface.Name)
@@ -950,7 +950,7 @@ func (o *DataOffer) Accept(serial uint32, mimeType string) {
 	n += 4
 	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
 	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 3) & ^0x3)
+	n += 4 + ((len(mimeType) + 4) & ^0x3)
 	var _hdr = uint32((n << 16) | 0)
 	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
 	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
@@ -981,7 +981,7 @@ func (o *DataOffer) Receive(mimeType string, fd int) {
 
 	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
 	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 3) & ^0x3)
+	n += 4 + ((len(mimeType) + 4) & ^0x3)
 	_fd[0] = fd
 	var _hdr = uint32((n << 16) | 1)
 	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
@@ -1283,7 +1283,7 @@ func (o *DataSource) Offer(mimeType string) {
 
 	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
 	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 3) & ^0x3)
+	n += 4 + ((len(mimeType) + 4) & ^0x3)
 	var _hdr = uint32((n << 16) | 0)
 	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
 	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
@@ -2221,7 +2221,7 @@ func (o *ShellSurface) SetTitle(title string) {
 
 	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(title)))
 	copy(_buf[n+4:], title)
-	n += 4 + ((len(title) + 3) & ^0x3)
+	n += 4 + ((len(title) + 4) & ^0x3)
 	var _hdr = uint32((n << 16) | 8)
 	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
 	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
@@ -2243,7 +2243,7 @@ func (o *ShellSurface) SetClass(class string) {
 
 	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(class)))
 	copy(_buf[n+4:], class)
-	n += 4 + ((len(class) + 3) & ^0x3)
+	n += 4 + ((len(class) + 4) & ^0x3)
 	var _hdr = uint32((n << 16) | 9)
 	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
 	binary.NativeEndian.PutUint32(_buf[4:], _hdr)

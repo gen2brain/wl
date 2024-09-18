@@ -54,8 +54,20 @@ func main() {
 		ignores:    processIgnores(ignores),
 	}
 
-	// Read the XML and generate code for the protocol.
+	// Determine the output file.
 	inputFile := args[0]
+	if output == "" {
+		output = inputFile
+
+		ext := filepath.Ext(output)
+		if ext != "" {
+			output, _ = strings.CutSuffix(output, ext)
+		}
+
+		output = output + ".go"
+	}
+
+	// Read the XML and generate code for the protocol.
 	xml, err := os.ReadFile(inputFile)
 	if err != nil {
 		fmt.Println("failed to read XML:", err)
@@ -71,20 +83,13 @@ func main() {
 	src, err := generate(proto, opts)
 	if err != nil {
 		fmt.Println("failed to generate:", err)
+		if err := os.WriteFile(output, src, 0644); err == nil {
+			fmt.Println("partial output written")
+		}
 		os.Exit(1)
 	}
 
 	// Write the generated code.
-	if output == "" {
-		output = inputFile
-
-		ext := filepath.Ext(output)
-		if ext != "" {
-			output, _ = strings.CutSuffix(output, ext)
-		}
-
-		output = output + ".go"
-	}
 	if err := os.WriteFile(output, src, 0644); err != nil {
 		fmt.Println("failed to write code:", err)
 		os.Exit(1)

@@ -72,8 +72,7 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 
 	src, err := format.Source(ctx.buf.Bytes())
 	if err != nil {
-		fmt.Println(string(ctx.buf.Bytes()))
-		return nil, fmt.Errorf("format source: %w", err)
+		return ctx.buf.Bytes(), fmt.Errorf("format source: %w", err)
 	}
 	return src, nil
 }

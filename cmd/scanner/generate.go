@@ -7,7 +7,6 @@ import (
 	"go/format"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/tesselslate/wl/meta"
 )
@@ -16,23 +15,6 @@ import (
 // TODO: Use doc comment [links] to reference other Go types.
 // TODO: Only import used packages
 // TODO: Figure out alternative to unix.Close.
-//
-// TODO: Perform bounds checks and optimize generated code
-//   - Perform all bounds checks upfront
-//   - Determine array length ahead of time where possible (for requests)
-//   - Check if bounds checks are eliminated properly with binary.NativeEndian
-
-// ctx contains all shared state used during code generation for a given
-// Wayland protocol.
-type ctx struct {
-	buf   bytes.Buffer
-	proto meta.Protocol
-	opts  genOptions
-}
-
-// path contains the "path" for which code is currently being generated (i.e.
-// interface -> [event|request|enum] -> [arg|entry])
-type path []string
 
 var errNewIdNoIface = errors.New("new_id without interface in arg")
 
@@ -80,9 +62,8 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 // writeCopyright writes the copyright notice of a Wayland protocol to the top
 // of a Go source file.
 func writeCopyright(ctx *ctx) {
-	text := ctx.proto.Copyright
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
+	lines := fixCommentBlock(ctx.proto.Copyright)
+	for _, line := range lines {
 		ctx.Fmt("// %s\n", line)
 	}
 
@@ -113,40 +94,8 @@ func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
 	}
 
 	if hasBody {
-		// The body of a description consists of character data inside its XML
-		// element. Each line can have an arbitrary amount of indentation, but
-		// we want to preserve nested indentation (e.g. for lists.)
-		//
-		// We assume that the first line of the description content will have
-		// the level of indentation that we would like to strip away from every
-		// line.
-		//
-		// Description bodies will tend to have blank lines at their start or
-		// end, so those must also be removed.
-		lines := strings.Split(strings.ReplaceAll(desc.Content, "\t", ""), "\n")
-
-		// Remove the first line if it is blank.
-		if len(lines) == 0 {
-			return
-		}
-		if strings.TrimSpace(lines[0]) == "" {
-			lines = lines[1:]
-		}
-
-		// Remove the last line if it is blank.
-		if len(lines) == 0 {
-			return
-		}
-		if strings.TrimSpace(lines[len(lines)-1]) == "" {
-			lines = lines[:len(lines)-1]
-		}
-
-		indent := take(lines[0], func(c rune) bool {
-			return unicode.IsSpace(c)
-		})
-
+		lines := fixCommentBlock(desc.Content)
 		for _, line := range lines {
-			line = strings.TrimPrefix(line, indent)
 			ctx.Fmt("// %s\n", line)
 		}
 	}
@@ -598,132 +547,4 @@ func writeRequest(ctx *ctx, path path, opcode int, req meta.Request, iface meta.
 		opcode: opcode,
 	}
 	m.Generate()
-}
-
-// Byte writes a single byte to the ctx's buffer. Byte is equivalent to
-// c.buf.WriteByte(b).
-func (c *ctx) Byte(b byte) {
-	c.buf.WriteByte(b)
-}
-
-// Fmt writes formatted text to the ctx's buffer. Fmt is equivalent to
-// c.buf.WriteString(fmt.Sprintf(format, args)).
-func (c *ctx) Fmt(format string, args ...any) {
-	c.buf.WriteString(fmt.Sprintf(format, args...))
-}
-
-// String writes a string to the ctx's buffer. String is equivalent to
-// c.buf.WriteString(str).
-func (c *ctx) String(str string) {
-	c.buf.WriteString(str)
-}
-
-// ShouldIgnore returns whether or not the given protocol item (interface,
-// request, event, enum) should be ignored.
-func (c *ctx) ShouldIgnore(p path) bool {
-	switch len(p) {
-	case 2: // [protocol, interface]
-		ignore, ok := c.opts.ignores[p[1]]
-		if ok && ignore.ignoreAll {
-			return true
-		}
-		return false
-	case 3: // [protocol, interface, enum|event|request]
-		ignore, ok := c.opts.ignores[p[1]]
-		if !ok {
-			return false
-		}
-
-		_, ok = ignore.idents[p[2]]
-		return ok
-	default:
-		return false
-	}
-}
-
-// ident returns the qualified identifier for the given item in any Wayland
-// protocol package (e.g. wl, xdg).
-func (c *ctx) ident(path path, ident string) string {
-	namespace, parts, ok := strings.Cut(ident, "_")
-	if !ok {
-		die(path, "identifier without namespace:", ident)
-	}
-
-	if namespace == c.opts.namespace {
-		return pascalCase(parts)
-	} else {
-		return namespace + "." + pascalCase(parts)
-	}
-}
-
-// identEnum returns the qualified identifier for the given Wayland protocol
-// enum, as specified by the `enum` field of an XML <arg /> element.
-func (c *ctx) identEnum(path path, iface meta.Interface, arg meta.Arg) string {
-	enum := arg.Enum
-
-	// If there is no dot operator, the specified enum is a member of the
-	// interface this event/request argument belongs to.
-	if !strings.Contains(enum, ".") {
-		return pascalCase(iface.Name) + pascalCase(arg.Enum)
-	}
-
-	// If there is a dot operator, we need to first get the fully qualified
-	// identifier for the interface to which the specified enum belongs.
-	ifaceName, enumName, _ := strings.Cut(arg.Enum, ".")
-	return c.ident(path, ifaceName) + pascalCase(enumName)
-}
-
-// wlIdent returns the qualified identifier for the given item in the wl
-// package.
-//
-// If code is being generated for the base Wayland protocol, this function is
-// a no-op, otherwise, the identifier is prefixed with `wl.`
-func (c *ctx) wlIdent(ident string) string {
-	if c.opts.namespace != "wl" {
-		return "wl" + ident
-	} else {
-		return ident
-	}
-}
-
-// newPath creates a new path for the given protocol.
-func newPath(proto meta.Protocol) path {
-	return path{proto.Name}
-}
-
-// Arg adds an event/request argument to the given path and returns the new
-// extended path.
-func (p path) Arg(arg meta.Arg) path {
-	return append(p, arg.Name)
-}
-
-// Entry adds an enum entry to the given path and returns the new extended path.
-func (p path) Entry(entry meta.Entry) path {
-	return append(p, entry.Name)
-}
-
-// Enum adds an enum to the given path and returns the new extended path.
-func (p path) Enum(enum meta.Enum) path {
-	return append(p, enum.Name)
-}
-
-// Event adds an event to the given path and returns the new extended path.
-func (p path) Event(event meta.Event) path {
-	return append(p, event.Name)
-}
-
-// Interface adds an interface to the given path and returns the new extended
-// path.
-func (p path) Interface(iface meta.Interface) path {
-	return append(p, iface.Name)
-}
-
-// Request adds a request to the given path and returns the new extended path.
-func (p path) Request(req meta.Request) path {
-	return append(p, req.Name)
-}
-
-// String implements fmt.Stringer.
-func (p path) String() string {
-	return strings.Join(p, ".") + ":"
 }

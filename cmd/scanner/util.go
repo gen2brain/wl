@@ -128,6 +128,42 @@ func die(msg ...any) {
 	os.Exit(1)
 }
 
+// fixContentBlock fixes a string acquired from within a Wayland protocol XML
+// element to remove common indentation in addition to any leading and trailing
+// blank lines.
+//
+// It is assumed that the first line of the block content will have the level of
+// indentation that should be stripped away from every line.
+func fixCommentBlock(block string) []string {
+	lines := strings.Split(strings.ReplaceAll(block, "\t", ""), "\n")
+
+	// Remove the first line if it is blank.
+	if len(lines) == 0 {
+		return nil
+	}
+	if strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+
+	// Remove the last line if it is blank.
+	if len(lines) == 0 {
+		return nil
+	}
+	if strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+
+	// Remove indentation which is present in all lines.
+	indent := take(lines[0], func(c rune) bool {
+		return unicode.IsSpace(c)
+	})
+	for i := range lines {
+		lines[i] = strings.TrimPrefix(lines[i], indent)
+	}
+
+	return lines
+}
+
 // fixKeyword replaces the given string with a slightly modified version if it
 // overlaps with a normal Go keyword, i.e. "interface" -> "iface".
 func fixKeyword(str string) string {

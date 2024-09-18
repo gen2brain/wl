@@ -41,10 +41,6 @@ type roundtripListener struct {
 	done bool
 }
 
-var (
-	ErrAlreadyClosed = errors.New("already closed")
-)
-
 // readQueueSize contains the maximum number of data or file descriptor buffers
 // which can be waiting in the read queue channels.
 const readQueueSize = 128

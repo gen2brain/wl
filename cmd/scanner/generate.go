@@ -322,8 +322,12 @@ func writeInterfaceDispatcher(ctx *ctx, path path, iface meta.Interface) {
 			continue
 		}
 
-		ctx.Fmt("case %d:\n", i)
-		writeInterfaceDispatcherCase(ctx, path, event, iface)
+		ctx.Fmt(
+			"case %d: return dispatch%s%s(obj, listener, msg, fd)\n",
+			i,
+			pascalCase(iface.Name),
+			pascalCase(event.Name),
+		)
 	}
 	ctx.String("}\nreturn nil\n}\n\n")
 
@@ -335,151 +339,27 @@ func writeInterfaceDispatcher(ctx *ctx, path path, iface meta.Interface) {
 	ctx.Fmt(
 		`func numFds%[1]s(op uint16) (int, error) {
             if op >= %[2]d {
-                return 0, fmt.Errorf("invalid opcode %%d", op)
+                return 0, fmt.Errorf("%%w: %%d", %[3]s, op)
             }
-            return %[3]s, nil
+            return %[4]s, nil
         }
 
         `,
-		pascalCase(iface.Name), len(iface.Events), fdGetter,
+		pascalCase(iface.Name),
+		len(iface.Events),
+		ctx.wlIdent("ErrInvalidOpcode"),
+		fdGetter,
 	)
-}
 
-// writeInterfaceDispatcherCase writes the code for a single event (switch case)
-// in a dispatcher method for a Wayland protocol interface.
-func writeInterfaceDispatcherCase(ctx *ctx, path path, event meta.Event, iface meta.Interface) {
-	// There are four arguments available (although only three are relevant):
-	//
-	//   - obj  wl.Object   The object the event is being processed for
-	//   - op   uint16      The opcode of the event
-	//   - msg  []byte      The raw bytes of the message sent over the wire
-	//   - fd   []int       The file descriptors sent with the message (if any)
-
-	// If the event has no arguments, call the user handler immediately.
-	if len(event.Args) == 0 {
-		ctx.Fmt("listener.%s()\n", pascalCase(event.Name))
-		return
-	}
-
-	// Write the code to extract each argument from the raw message.
-	fd := 0
-	ctx.Fmt("n := 8\n")
-	for _, arg := range event.Args {
-		path := path.Arg(arg)
-
-		switch arg.Type {
-		case meta.TypeInt:
-			ctx.Fmt(
-				`%s := int32(binary.NativeEndian.Uint32(msg[n:]))
-                n += 4
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeUint:
-			ctx.Fmt(
-				`%s := binary.NativeEndian.Uint32(msg[n:])
-                n += 4
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeFixed:
-			ctx.Fmt(
-				`%s := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-                n += 4
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeString:
-			ctx.Fmt(
-				`%[1]s_Len := binary.NativeEndian.Uint32(msg[n:])
-                %[1]s_LenRound := (%[1]s_Len + 3) & ^uint32(0x3)
-                %[1]s := string(msg[n+4:n+3+int(%[1]s_Len)])
-                n += 4 + int(%[1]s_LenRound)
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeObject:
-			ctx.Fmt(
-				`%s, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-                if !ok {
-                    return errors.New("object arg does not exist")
-                }
-                n += 4
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeNewId:
-			if arg.Interface == "" {
-				die(path, errNewIdNoIface)
-			} else {
-				ctx.Fmt(
-					`%[1]s := obj.MakeChild(binary.NativeEndian.Uint32(msg[n:]), &%[2]sInterface)
-                    n += 4
-                    `,
-					fixKeyword(camelCase(arg.Name)),
-					ctx.ident(path, arg.Interface),
-				)
-			}
-		case meta.TypeArray:
-			ctx.Fmt(
-				`%[1]s_Len := binary.NativeEndian.Uint32(msg[n:])
-                %[1]s_LenRound := (%[1]s_Len + 3) & ^uint32(0x3)
-                %[1]s := msg[n+4:n+4+int(%[1]s_Len)]
-                n += 4 + int(%[1]s_LenRound)
-                `,
-				fixKeyword(camelCase(arg.Name)),
-			)
-		case meta.TypeFd:
-			ctx.Fmt(
-				"%s := fd[%d]\n",
-				fixKeyword(camelCase(arg.Name)), fd,
-			)
-			fd += 1
+	// Write the individual case dispatcher functions.
+	for _, event := range iface.Events {
+		u := unmarshaler{
+			ctx:   ctx,
+			path:  path.Event(event),
+			iface: iface,
+			event: event,
 		}
-	}
-
-	// Call the user-provided event listener.
-	var args []string
-
-	ctx.Fmt("listener.%s(", pascalCase(event.Name))
-	for _, arg := range event.Args {
-		switch arg.Type {
-		case meta.TypeFixed, meta.TypeString, meta.TypeArray, meta.TypeFd:
-			args = append(args, fixKeyword(camelCase(arg.Name)))
-		case meta.TypeInt, meta.TypeUint:
-			if arg.Enum != "" {
-				args = append(
-					args,
-					fmt.Sprintf(
-						"%s(%s)",
-						ctx.identEnum(path, iface, arg),
-						fixKeyword(camelCase(arg.Name)),
-					),
-				)
-			} else {
-				args = append(args, fixKeyword(camelCase(arg.Name)))
-			}
-		case meta.TypeObject, meta.TypeNewId:
-			if arg.Interface != "" {
-				args = append(
-					args,
-					fmt.Sprintf(
-						"%s(%s)",
-						ctx.ident(path, arg.Interface),
-						fixKeyword(camelCase(arg.Name)),
-					),
-				)
-			} else {
-				args = append(args, fixKeyword(camelCase(arg.Name)))
-			}
-		}
-	}
-
-	ctx.Fmt("%s)\n", strings.Join(args, ","))
-
-	// If this event is a destructor, then the object must be destroyed.
-	if event.Type == meta.ReqDestructor {
-		ctx.String("obj.Destroy()\n")
+		u.Generate()
 	}
 }
 
@@ -675,7 +555,6 @@ func writeInterfaceType(ctx *ctx, iface meta.Interface) {
 func writePackage(ctx *ctx) {
 	var imports = [...]string{
 		"encoding/binary",
-		"errors",
 		"fmt",
 		"math",
 		"",
@@ -695,7 +574,6 @@ func writePackage(ctx *ctx) {
 	ctx.String(")\n\n")
 
 	ctx.String("var _ = binary.NativeEndian\n")
-	ctx.String("var _ = errors.New\n")
 	ctx.String("var _ = fmt.Errorf\n")
 	ctx.String("var _ = math.Float32frombits\n")
 	ctx.String("var _ = unix.Close\n\n")

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/tesselslate/wl/meta"
 )
 
 // keywordFixes contains a list of Go keywords and alternative strings they can
@@ -42,6 +44,39 @@ var keywordFixes = map[string]string{
 	"package":     "pkg",
 	"return":      "ret",
 	"type":        "typ",
+}
+
+// argType returns the qualified name of the Go type which represents the given
+// Wayland message argument.
+func argType(ctx *ctx, path path, arg meta.Arg) string {
+	switch arg.Type {
+	case meta.TypeInt:
+		return "int32"
+	case meta.TypeUint:
+		return "uint32"
+	case meta.TypeFixed:
+		return "float64"
+	case meta.TypeString:
+		return "string"
+	case meta.TypeObject:
+		if arg.Interface == "" {
+			return ctx.wlIdent("Object")
+		} else {
+			return ctx.ident(path, arg.Interface)
+		}
+	case meta.TypeNewId:
+		if arg.Interface == "" {
+			return ctx.wlIdent("Object")
+		} else {
+			return ctx.ident(path, arg.Interface)
+		}
+	case meta.TypeArray:
+		return "[]byte"
+	case meta.TypeFd:
+		return "int"
+	}
+
+	panic("unreachable")
 }
 
 // camelCase converts an identifier from snake_case to camelCase.

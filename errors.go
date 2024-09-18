@@ -15,6 +15,11 @@ var (
 	// invalid opcode which could not be dispatched.
 	ErrInvalidOpcode = errors.New("invalid opcode")
 
+	// ErrLongMessage indicates that a request was too long to be written into
+	// a Wayland message buffer. This will never be returned from a function as
+	// an error but will be instead thrown as a panic.
+	ErrLongMessage = errors.New("message too long")
+
 	// ErrShortMessage indicates that a received Wayland message was
 	// unexpectedly truncated, dropping one or more arguments.
 	ErrShortMessage = errors.New("truncated message")

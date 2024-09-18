@@ -129,8 +129,6 @@ func (u *unmarshaler) generateConstLen(indices []int) {
 		case meta.TypeFd:
 			u.getFd(arg, fd)
 			fd += 1
-		case meta.TypeString, meta.TypeArray:
-			panic("variable-length type in generateConstLen")
 		}
 	}
 

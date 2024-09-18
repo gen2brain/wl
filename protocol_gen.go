@@ -29,7 +29,6 @@ package wl
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"math"
 
@@ -37,7 +36,6 @@ import (
 )
 
 var _ = binary.NativeEndian
-var _ = errors.New
 var _ = fmt.Errorf
 var _ = math.Float32frombits
 var _ = unix.Close
@@ -96,30 +94,53 @@ func dispatchRegistry(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		name := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		iface_Len := binary.NativeEndian.Uint32(msg[n:])
-		iface_LenRound := (iface_Len + 3) & ^uint32(0x3)
-		iface := string(msg[n+4 : n+3+int(iface_Len)])
-		n += 4 + int(iface_LenRound)
-		version := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Global(name, iface, version)
+		return dispatchRegistryGlobal(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		name := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.GlobalRemove(name)
+		return dispatchRegistryGlobalRemove(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsRegistry(op uint16) (int, error) {
 	if op >= 2 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchRegistryGlobal(obj Object, listener RegistryListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argName := binary.NativeEndian.Uint32(msg[n : n+4])
+	n += 4
+	argInterface_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argInterface_l == 0 {
+		return ErrZeroLength
+	}
+	argInterface_lr := (argInterface_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argInterface_lr {
+		return ErrShortMessage
+	}
+	argInterface := string(msg[n+4 : n+3+argInterface_lr])
+	n += 4 + argInterface_lr
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argVersion := binary.NativeEndian.Uint32(msg[n : n+4])
+	n += 4
+	listener.Global(argName, argInterface, argVersion)
+	return nil
+}
+
+func dispatchRegistryGlobalRemove(obj Object, listener RegistryListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argName := binary.NativeEndian.Uint32(msg[8:12])
+	listener.GlobalRemove(argName)
+	return nil
 }
 
 func errorStrRegistry(code uint32) string {
@@ -218,20 +239,26 @@ func dispatchCallback(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		callbackData := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Done(callbackData)
-		obj.Destroy()
+		return dispatchCallbackDone(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsCallback(op uint16) (int, error) {
 	if op >= 1 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchCallbackDone(obj Object, listener CallbackListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argCallbackData := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Done(argCallbackData)
+	obj.Destroy()
+	return nil
 }
 
 func errorStrCallback(code uint32) string {
@@ -436,19 +463,25 @@ func dispatchShm(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		format := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Format(ShmFormat(format))
+		return dispatchShmFormat(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsShm(op uint16) (int, error) {
 	if op >= 1 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchShmFormat(obj Object, listener ShmListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFormat := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Format(ShmFormat(argFormat))
+	return nil
 }
 
 func errorStrShm(code uint32) string {
@@ -731,16 +764,21 @@ func dispatchBuffer(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		listener.Release()
+		return dispatchBufferRelease(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsBuffer(op uint16) (int, error) {
 	if op >= 1 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchBufferRelease(obj Object, listener BufferListener, msg []byte, fd []int) error {
+	listener.Release()
+	return nil
 }
 
 func errorStrBuffer(code uint32) string {
@@ -817,31 +855,54 @@ func dispatchDataOffer(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		mimeType_Len := binary.NativeEndian.Uint32(msg[n:])
-		mimeType_LenRound := (mimeType_Len + 3) & ^uint32(0x3)
-		mimeType := string(msg[n+4 : n+3+int(mimeType_Len)])
-		n += 4 + int(mimeType_LenRound)
-		listener.Offer(mimeType)
+		return dispatchDataOfferOffer(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		sourceActions := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.SourceActions(DataDeviceManagerDndAction(sourceActions))
+		return dispatchDataOfferSourceActions(obj, listener, msg, fd)
 	case 2:
-		n := 8
-		dndAction := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Action(DataDeviceManagerDndAction(dndAction))
+		return dispatchDataOfferAction(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsDataOffer(op uint16) (int, error) {
 	if op >= 3 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchDataOfferOffer(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	listener.Offer(argMimeType)
+	return nil
+}
+
+func dispatchDataOfferSourceActions(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argSourceActions := binary.NativeEndian.Uint32(msg[8:12])
+	listener.SourceActions(DataDeviceManagerDndAction(argSourceActions))
+	return nil
+}
+
+func dispatchDataOfferAction(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	return nil
 }
 
 func errorStrDataOffer(code uint32) string {
@@ -1118,40 +1179,84 @@ func dispatchDataSource(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		mimeType_Len := binary.NativeEndian.Uint32(msg[n:])
-		mimeType_LenRound := (mimeType_Len + 3) & ^uint32(0x3)
-		mimeType := string(msg[n+4 : n+3+int(mimeType_Len)])
-		n += 4 + int(mimeType_LenRound)
-		listener.Target(mimeType)
+		return dispatchDataSourceTarget(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		mimeType_Len := binary.NativeEndian.Uint32(msg[n:])
-		mimeType_LenRound := (mimeType_Len + 3) & ^uint32(0x3)
-		mimeType := string(msg[n+4 : n+3+int(mimeType_Len)])
-		n += 4 + int(mimeType_LenRound)
-		fd := fd[0]
-		listener.Send(mimeType, fd)
+		return dispatchDataSourceSend(obj, listener, msg, fd)
 	case 2:
-		listener.Cancelled()
+		return dispatchDataSourceCancelled(obj, listener, msg, fd)
 	case 3:
-		listener.DndDropPerformed()
+		return dispatchDataSourceDndDropPerformed(obj, listener, msg, fd)
 	case 4:
-		listener.DndFinished()
+		return dispatchDataSourceDndFinished(obj, listener, msg, fd)
 	case 5:
-		n := 8
-		dndAction := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Action(DataDeviceManagerDndAction(dndAction))
+		return dispatchDataSourceAction(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsDataSource(op uint16) (int, error) {
 	if op >= 6 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return _DataSource_fd[op], nil
+}
+
+func dispatchDataSourceTarget(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	listener.Target(argMimeType)
+	return nil
+}
+
+func dispatchDataSourceSend(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	_ = fd[1]
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	argFd := fd[0]
+	listener.Send(argMimeType, argFd)
+	return nil
+}
+
+func dispatchDataSourceCancelled(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.Cancelled()
+	return nil
+}
+
+func dispatchDataSourceDndDropPerformed(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.DndDropPerformed()
+	return nil
+}
+
+func dispatchDataSourceDndFinished(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.DndFinished()
+	return nil
+}
+
+func dispatchDataSourceAction(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	return nil
 }
 
 func errorStrDataSource(code uint32) string {
@@ -1366,59 +1471,87 @@ func dispatchDataDevice(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		id := obj.MakeChild(binary.NativeEndian.Uint32(msg[n:]), &DataOfferInterface)
-		n += 4
-		listener.DataOffer(DataOffer(id))
+		return dispatchDataDeviceDataOffer(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		x := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		y := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		id, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Enter(serial, Surface(surface), x, y, DataOffer(id))
+		return dispatchDataDeviceEnter(obj, listener, msg, fd)
 	case 2:
-		listener.Leave()
+		return dispatchDataDeviceLeave(obj, listener, msg, fd)
 	case 3:
-		n := 8
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		x := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		y := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Motion(time, x, y)
+		return dispatchDataDeviceMotion(obj, listener, msg, fd)
 	case 4:
-		listener.Drop()
+		return dispatchDataDeviceDrop(obj, listener, msg, fd)
 	case 5:
-		n := 8
-		id, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Selection(DataOffer(id))
+		return dispatchDataDeviceSelection(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsDataDevice(op uint16) (int, error) {
 	if op >= 6 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchDataDeviceDataOffer(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argId := obj.MakeChild(binary.NativeEndian.Uint32(msg[8:12]), &DataOfferInterface)
+	listener.DataOffer(DataOffer(argId))
+	return nil
+}
+
+func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 28 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[24:28]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
+	return nil
+}
+
+func dispatchDataDeviceLeave(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	listener.Leave()
+	return nil
+}
+
+func dispatchDataDeviceMotion(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Motion(argTime, argX, argY)
+	return nil
+}
+
+func dispatchDataDeviceDrop(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	listener.Drop()
+	return nil
+}
+
+func dispatchDataDeviceSelection(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Selection(DataOffer(argId))
+	return nil
 }
 
 func errorStrDataDevice(code uint32) string {
@@ -1827,30 +1960,45 @@ func dispatchShellSurface(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Ping(serial)
+		return dispatchShellSurfacePing(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		edges := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		width := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		height := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.Configure(ShellSurfaceResize(edges), width, height)
+		return dispatchShellSurfaceConfigure(obj, listener, msg, fd)
 	case 2:
-		listener.PopupDone()
+		return dispatchShellSurfacePopupDone(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsShellSurface(op uint16) (int, error) {
 	if op >= 3 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchShellSurfacePing(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Ping(argSerial)
+	return nil
+}
+
+func dispatchShellSurfaceConfigure(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argEdges := binary.NativeEndian.Uint32(msg[8:12])
+	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	listener.Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
+	return nil
+}
+
+func dispatchShellSurfacePopupDone(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	listener.PopupDone()
+	return nil
 }
 
 func errorStrShellSurface(code uint32) string {
@@ -2320,40 +2468,64 @@ func dispatchSurface(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		output, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Enter(Output(output))
+		return dispatchSurfaceEnter(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		output, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Leave(Output(output))
+		return dispatchSurfaceLeave(obj, listener, msg, fd)
 	case 2:
-		n := 8
-		factor := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.PreferredBufferScale(factor)
+		return dispatchSurfacePreferredBufferScale(obj, listener, msg, fd)
 	case 3:
-		n := 8
-		transform := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.PreferredBufferTransform(OutputTransform(transform))
+		return dispatchSurfacePreferredBufferTransform(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsSurface(op uint16) (int, error) {
 	if op >= 4 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchSurfaceEnter(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Enter(Output(argOutput))
+	return nil
+}
+
+func dispatchSurfaceLeave(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(Output(argOutput))
+	return nil
+}
+
+func dispatchSurfacePreferredBufferScale(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	listener.PreferredBufferScale(argFactor)
+	return nil
+}
+
+func dispatchSurfacePreferredBufferTransform(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argTransform := binary.NativeEndian.Uint32(msg[8:12])
+	listener.PreferredBufferTransform(OutputTransform(argTransform))
+	return nil
 }
 
 func errorStrSurface(code uint32) string {
@@ -2939,26 +3111,43 @@ func dispatchSeat(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		capabilities := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Capabilities(SeatCapability(capabilities))
+		return dispatchSeatCapabilities(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		name_Len := binary.NativeEndian.Uint32(msg[n:])
-		name_LenRound := (name_Len + 3) & ^uint32(0x3)
-		name := string(msg[n+4 : n+3+int(name_Len)])
-		n += 4 + int(name_LenRound)
-		listener.Name(name)
+		return dispatchSeatName(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsSeat(op uint16) (int, error) {
 	if op >= 2 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchSeatCapabilities(obj Object, listener SeatListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argCapabilities := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Capabilities(SeatCapability(argCapabilities))
+	return nil
+}
+
+func dispatchSeatName(obj Object, listener SeatListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argName_l == 0 {
+		return ErrZeroLength
+	}
+	argName_lr := (argName_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argName_lr {
+		return ErrShortMessage
+	}
+	argName := string(msg[n+4 : n+3+argName_lr])
+	n += 4 + argName_lr
+	listener.Name(argName)
+	return nil
 }
 
 func errorStrSeat(code uint32) string {
@@ -3188,102 +3377,152 @@ func dispatchPointer(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		surfaceX := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		surfaceY := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Enter(serial, Surface(surface), surfaceX, surfaceY)
+		return dispatchPointerEnter(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Leave(serial, Surface(surface))
+		return dispatchPointerLeave(obj, listener, msg, fd)
 	case 2:
-		n := 8
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surfaceX := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		surfaceY := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Motion(time, surfaceX, surfaceY)
+		return dispatchPointerMotion(obj, listener, msg, fd)
 	case 3:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		button := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		state := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Button(serial, time, button, PointerButtonState(state))
+		return dispatchPointerButton(obj, listener, msg, fd)
 	case 4:
-		n := 8
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		axis := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		value := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Axis(time, PointerAxis(axis), value)
+		return dispatchPointerAxis(obj, listener, msg, fd)
 	case 5:
-		listener.Frame()
+		return dispatchPointerFrame(obj, listener, msg, fd)
 	case 6:
-		n := 8
-		axisSource := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.AxisSource(PointerAxisSource(axisSource))
+		return dispatchPointerAxisSource(obj, listener, msg, fd)
 	case 7:
-		n := 8
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		axis := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.AxisStop(time, PointerAxis(axis))
+		return dispatchPointerAxisStop(obj, listener, msg, fd)
 	case 8:
-		n := 8
-		axis := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		discrete := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.AxisDiscrete(PointerAxis(axis), discrete)
+		return dispatchPointerAxisDiscrete(obj, listener, msg, fd)
 	case 9:
-		n := 8
-		axis := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		value120 := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.AxisValue120(PointerAxis(axis), value120)
+		return dispatchPointerAxisValue120(obj, listener, msg, fd)
 	case 10:
-		n := 8
-		axis := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		direction := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.AxisRelativeDirection(PointerAxis(axis), PointerAxisRelativeDirection(direction))
+		return dispatchPointerAxisRelativeDirection(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsPointer(op uint16) (int, error) {
 	if op >= 11 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchPointerEnter(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	listener.Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
+	return nil
+}
+
+func dispatchPointerLeave(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(argSerial, Surface(argSurface))
+	return nil
+}
+
+func dispatchPointerMotion(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Motion(argTime, argSurfaceX, argSurfaceY)
+	return nil
+}
+
+func dispatchPointerButton(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argButton := binary.NativeEndian.Uint32(msg[16:20])
+	argState := binary.NativeEndian.Uint32(msg[20:24])
+	listener.Button(argSerial, argTime, argButton, PointerButtonState(argState))
+	return nil
+}
+
+func dispatchPointerAxis(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argAxis := binary.NativeEndian.Uint32(msg[12:16])
+	argValue := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Axis(argTime, PointerAxis(argAxis), argValue)
+	return nil
+}
+
+func dispatchPointerFrame(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	listener.Frame()
+	return nil
+}
+
+func dispatchPointerAxisSource(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argAxisSource := binary.NativeEndian.Uint32(msg[8:12])
+	listener.AxisSource(PointerAxisSource(argAxisSource))
+	return nil
+}
+
+func dispatchPointerAxisStop(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argAxis := binary.NativeEndian.Uint32(msg[12:16])
+	listener.AxisStop(argTime, PointerAxis(argAxis))
+	return nil
+}
+
+func dispatchPointerAxisDiscrete(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argDiscrete := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.AxisDiscrete(PointerAxis(argAxis), argDiscrete)
+	return nil
+}
+
+func dispatchPointerAxisValue120(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argValue120 := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.AxisValue120(PointerAxis(argAxis), argValue120)
+	return nil
+}
+
+func dispatchPointerAxisRelativeDirection(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argDirection := binary.NativeEndian.Uint32(msg[12:16])
+	listener.AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
+	return nil
 }
 
 func errorStrPointer(code uint32) string {
@@ -3793,77 +4032,112 @@ func dispatchKeyboard(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		format := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		fd := fd[0]
-		size := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Keymap(KeyboardKeymapFormat(format), fd, size)
+		return dispatchKeyboardKeymap(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		keys_Len := binary.NativeEndian.Uint32(msg[n:])
-		keys_LenRound := (keys_Len + 3) & ^uint32(0x3)
-		keys := msg[n+4 : n+4+int(keys_Len)]
-		n += 4 + int(keys_LenRound)
-		listener.Enter(serial, Surface(surface), keys)
+		return dispatchKeyboardEnter(obj, listener, msg, fd)
 	case 2:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		listener.Leave(serial, Surface(surface))
+		return dispatchKeyboardLeave(obj, listener, msg, fd)
 	case 3:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		key := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		state := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Key(serial, time, key, KeyboardKeyState(state))
+		return dispatchKeyboardKey(obj, listener, msg, fd)
 	case 4:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		modsDepressed := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		modsLatched := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		modsLocked := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		group := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		listener.Modifiers(serial, modsDepressed, modsLatched, modsLocked, group)
+		return dispatchKeyboardModifiers(obj, listener, msg, fd)
 	case 5:
-		n := 8
-		rate := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		delay := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.RepeatInfo(rate, delay)
+		return dispatchKeyboardRepeatInfo(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsKeyboard(op uint16) (int, error) {
 	if op >= 6 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return _Keyboard_fd[op], nil
+}
+
+func dispatchKeyboardKeymap(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	_ = fd[1]
+	argFormat := binary.NativeEndian.Uint32(msg[8:12])
+	argFd := fd[0]
+	argSize := binary.NativeEndian.Uint32(msg[12:16])
+	listener.Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
+	return nil
+}
+
+func dispatchKeyboardEnter(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[n : n+4])
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n : n+4]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	n += 4
+	argKeys_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	argKeys_lr := (argKeys_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argKeys_lr {
+		return ErrShortMessage
+	}
+	argKeys := msg[n+4 : n+4+argKeys_lr]
+	n += 4 + argKeys_lr
+	listener.Enter(argSerial, Surface(argSurface), argKeys)
+	return nil
+}
+
+func dispatchKeyboardLeave(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(argSerial, Surface(argSurface))
+	return nil
+}
+
+func dispatchKeyboardKey(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argKey := binary.NativeEndian.Uint32(msg[16:20])
+	argState := binary.NativeEndian.Uint32(msg[20:24])
+	listener.Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
+	return nil
+}
+
+func dispatchKeyboardModifiers(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 28 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argModsDepressed := binary.NativeEndian.Uint32(msg[12:16])
+	argModsLatched := binary.NativeEndian.Uint32(msg[16:20])
+	argModsLocked := binary.NativeEndian.Uint32(msg[20:24])
+	argGroup := binary.NativeEndian.Uint32(msg[24:28])
+	listener.Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
+	return nil
+}
+
+func dispatchKeyboardRepeatInfo(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argRate := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argDelay := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.RepeatInfo(argRate, argDelay)
+	return nil
 }
 
 func errorStrKeyboard(code uint32) string {
@@ -4061,72 +4335,99 @@ func dispatchTouch(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		surface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		id := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		x := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		y := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Down(serial, time, Surface(surface), id, x, y)
+		return dispatchTouchDown(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		serial := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		id := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.Up(serial, time, id)
+		return dispatchTouchUp(obj, listener, msg, fd)
 	case 2:
-		n := 8
-		time := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		id := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		x := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		y := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Motion(time, id, x, y)
+		return dispatchTouchMotion(obj, listener, msg, fd)
 	case 3:
-		listener.Frame()
+		return dispatchTouchFrame(obj, listener, msg, fd)
 	case 4:
-		listener.Cancel()
+		return dispatchTouchCancel(obj, listener, msg, fd)
 	case 5:
-		n := 8
-		id := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		major := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		minor := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Shape(id, major, minor)
+		return dispatchTouchShape(obj, listener, msg, fd)
 	case 6:
-		n := 8
-		id := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		orientation := float64(binary.NativeEndian.Uint32(msg[n:])) / 256.0
-		n += 4
-		listener.Orientation(id, orientation)
+		return dispatchTouchOrientation(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsTouch(op uint16) (int, error) {
 	if op >= 7 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchTouchDown(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 32 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[16:20]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[20:24]))
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[24:28]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[28:32]))) / 256.0
+	listener.Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
+	return nil
+}
+
+func dispatchTouchUp(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argId := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	listener.Up(argSerial, argTime, argId)
+	return nil
+}
+
+func dispatchTouchMotion(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argId := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	listener.Motion(argTime, argId, argX, argY)
+	return nil
+}
+
+func dispatchTouchFrame(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	listener.Frame()
+	return nil
+}
+
+func dispatchTouchCancel(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	listener.Cancel()
+	return nil
+}
+
+func dispatchTouchShape(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argMajor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argMinor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Shape(argId, argMajor, argMinor)
+	return nil
+}
+
+func dispatchTouchOrientation(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argOrientation := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	listener.Orientation(argId, argOrientation)
+	return nil
 }
 
 func errorStrTouch(code uint32) string {
@@ -4282,69 +4583,140 @@ func dispatchOutput(obj Object, op uint16, msg []byte, fd []int) error {
 
 	switch op {
 	case 0:
-		n := 8
-		x := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		y := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		physicalWidth := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		physicalHeight := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		subpixel := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		make_Len := binary.NativeEndian.Uint32(msg[n:])
-		make_LenRound := (make_Len + 3) & ^uint32(0x3)
-		make := string(msg[n+4 : n+3+int(make_Len)])
-		n += 4 + int(make_LenRound)
-		model_Len := binary.NativeEndian.Uint32(msg[n:])
-		model_LenRound := (model_Len + 3) & ^uint32(0x3)
-		model := string(msg[n+4 : n+3+int(model_Len)])
-		n += 4 + int(model_LenRound)
-		transform := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.Geometry(x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
+		return dispatchOutputGeometry(obj, listener, msg, fd)
 	case 1:
-		n := 8
-		flags := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		width := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		height := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		refresh := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.Mode(OutputMode(flags), width, height, refresh)
+		return dispatchOutputMode(obj, listener, msg, fd)
 	case 2:
-		listener.Done()
+		return dispatchOutputDone(obj, listener, msg, fd)
 	case 3:
-		n := 8
-		factor := int32(binary.NativeEndian.Uint32(msg[n:]))
-		n += 4
-		listener.Scale(factor)
+		return dispatchOutputScale(obj, listener, msg, fd)
 	case 4:
-		n := 8
-		name_Len := binary.NativeEndian.Uint32(msg[n:])
-		name_LenRound := (name_Len + 3) & ^uint32(0x3)
-		name := string(msg[n+4 : n+3+int(name_Len)])
-		n += 4 + int(name_LenRound)
-		listener.Name(name)
+		return dispatchOutputName(obj, listener, msg, fd)
 	case 5:
-		n := 8
-		description_Len := binary.NativeEndian.Uint32(msg[n:])
-		description_LenRound := (description_Len + 3) & ^uint32(0x3)
-		description := string(msg[n+4 : n+3+int(description_Len)])
-		n += 4 + int(description_LenRound)
-		listener.Description(description)
+		return dispatchOutputDescription(obj, listener, msg, fd)
 	}
 	return nil
 }
 
 func numFdsOutput(op uint16) (int, error) {
 	if op >= 6 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
+		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 	}
 	return 0, nil
+}
+
+func dispatchOutputGeometry(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argX := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argY := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argPhysicalWidth := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argPhysicalHeight := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSubpixel := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	argMake_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMake_l == 0 {
+		return ErrZeroLength
+	}
+	argMake_lr := (argMake_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMake_lr {
+		return ErrShortMessage
+	}
+	argMake := string(msg[n+4 : n+3+argMake_lr])
+	n += 4 + argMake_lr
+	argModel_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argModel_l == 0 {
+		return ErrZeroLength
+	}
+	argModel_lr := (argModel_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argModel_lr {
+		return ErrShortMessage
+	}
+	argModel := string(msg[n+4 : n+3+argModel_lr])
+	n += 4 + argModel_lr
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argTransform := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	listener.Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
+	return nil
+}
+
+func dispatchOutputMode(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argFlags := binary.NativeEndian.Uint32(msg[8:12])
+	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	argRefresh := int32(binary.NativeEndian.Uint32(msg[20:24]))
+	listener.Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
+	return nil
+}
+
+func dispatchOutputDone(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	listener.Done()
+	return nil
+}
+
+func dispatchOutputScale(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	listener.Scale(argFactor)
+	return nil
+}
+
+func dispatchOutputName(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argName_l == 0 {
+		return ErrZeroLength
+	}
+	argName_lr := (argName_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argName_lr {
+		return ErrShortMessage
+	}
+	argName := string(msg[n+4 : n+3+argName_lr])
+	n += 4 + argName_lr
+	listener.Name(argName)
+	return nil
+}
+
+func dispatchOutputDescription(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argDescription_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argDescription_l == 0 {
+		return ErrZeroLength
+	}
+	argDescription_lr := (argDescription_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argDescription_lr {
+		return ErrShortMessage
+	}
+	argDescription := string(msg[n+4 : n+3+argDescription_lr])
+	n += 4 + argDescription_lr
+	listener.Description(argDescription)
+	return nil
 }
 
 func errorStrOutput(code uint32) string {

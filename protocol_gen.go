@@ -176,28 +176,32 @@ type RegistryListener interface {
 //
 // Binds a new, client-created object to the server using the
 // specified name as the identifier.
-func (o *Registry) Bind(name uint32, idInterface *Interface, idVersion uint32) Object {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
+	var _b [4096]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], name)
-	n += 4
-
-	id := (*Object)(o).GetDisplay().NewObject(0, idInterface, idVersion)
-	id_Id := id.GetId()
-	id_IfaceLen := uint32(len(idInterface.Name)) + 1
-	id_IfaceLenRound := int((id_IfaceLen + 3) & ^uint32(0x3))
-	binary.NativeEndian.PutUint32(_buf[n:], id_IfaceLen)
-	copy(_buf[n+4:], idInterface.Name)
-	binary.NativeEndian.PutUint32(_buf[n+4+id_IfaceLenRound:], idVersion)
-	binary.NativeEndian.PutUint32(_buf[n+8+id_IfaceLenRound:], id_Id)
-	n += 12 + id_IfaceLenRound
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	_n := uint32(8)
+	if uint32(len(_b)) < _n+4 {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], name)
+	_n += 4
+	id_lr := uint32(len(id.Name)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+12+id_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(id.Name)+1))
+	copy(_b[_n+4:], id.Name)
+	_n += 4 + id_lr
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], idVersion)
+	_n += 4
+	_r := (*Object)(_o).GetDisplay().NewObject(0, id, idVersion)
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], _r.GetId())
+	_n += 4
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|0)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
+	return _r
 }
 
 // # Callback object
@@ -291,41 +295,33 @@ func (o *Compositor) Destroy() {
 // # Create new surface
 //
 // Ask the compositor to create a new surface.
-func (o *Compositor) CreateSurface() Surface {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Compositor) CreateSurface() Surface {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &SurfaceInterface)
-	id_Id := id_Obj.GetId()
-	id := (Surface)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &SurfaceInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Surface(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Create new region
 //
 // Ask the compositor to create a new region.
-func (o *Compositor) CreateRegion() Region {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Compositor) CreateRegion() Region {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &RegionInterface)
-	id_Id := id_Obj.GetId()
-	id := (Region)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &RegionInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Region(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # A shared memory pool
@@ -355,31 +351,22 @@ var ShmPoolInterface = Interface{Name: "shm_pool"}
 // A buffer will keep a reference to the pool it was created from
 // so it is valid to destroy the pool immediately after creating
 // a buffer from it.
-func (o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format uint32) Buffer {
+	var _b [32]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &BufferInterface)
-	id_Id := id_Obj.GetId()
-	id := (Buffer)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(offset))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(width))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(height))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(stride))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(format))
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &BufferInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Buffer(id_obj)
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(offset))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
+	binary.NativeEndian.PutUint32(_b[24:28], uint32(stride))
+	binary.NativeEndian.PutUint32(_b[28:32], format)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (32<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Destroy the pool
@@ -389,16 +376,14 @@ func (o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride i
 // The mmapped memory will be released when all
 // buffers that have been created from this pool
 // are gone.
-func (o *ShmPool) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShmPool) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Change the size of the pool mapping
@@ -413,17 +398,14 @@ func (o *ShmPool) Destroy() {
 // file descriptor passed at creation time. It is the client's
 // responsibility to ensure that the file is at least as big as
 // the new pool size.
-func (o *ShmPool) Resize(size int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShmPool) Resize(size int32) {
+	var _b [12]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(size))
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(size))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Shared memory support
@@ -683,24 +665,19 @@ func (x ShmFormat) String() string {
 // The pool can be used to create shared memory based buffer
 // objects.  The server will mmap size bytes of the passed file
 // descriptor, to use as backing memory for the pool.
-func (o *Shm) CreatePool(fd int, size int32) ShmPool {
-	var _buf [4096]byte
-	var _fd [1]int
-	n := 8
+func (_o *Shm) CreatePool(fd int, size int32) ShmPool {
+	var _b [16]byte
+	var _f [1]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &ShmPoolInterface)
-	id_Id := id_Obj.GetId()
-	id := (ShmPool)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	_fd[0] = fd
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(size))
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &ShmPoolInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := ShmPool(id_obj)
+	_f[0] = fd
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(size))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Release the shm object
@@ -709,16 +686,14 @@ func (o *Shm) CreatePool(fd int, size int32) ShmPool {
 // use the shm object anymore.
 //
 // Objects created via this interface remain unaffected.
-func (o *Shm) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Shm) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Content for a wl_surface
@@ -809,16 +784,14 @@ type BufferListener interface {
 // storage is defined by the buffer factory interface.
 //
 // For possible side-effects to a surface, see wl_surface.attach.
-func (o *Buffer) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Buffer) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Offer to transfer data
@@ -1002,20 +975,26 @@ func (x DataOfferError) String() string {
 // will be cancelled and the corresponding drag source will receive
 // wl_data_source.cancelled. Clients may still use this event in
 // conjunction with wl_data_source.action for feedback.
-func (o *DataOffer) Accept(serial uint32, mimeType string) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataOffer) Accept(serial uint32, mimeType string) {
+	var _b [4096]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
-	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 4) & ^0x3)
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	_n := uint32(8)
+	if uint32(len(_b)) < _n+4 {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], serial)
+	_n += 4
+	mimeType_lr := uint32(len(mimeType)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+4+mimeType_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(mimeType)+1))
+	copy(_b[_n+4:], mimeType)
+	_n += 4 + mimeType_lr
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|0)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
 }
 
 // # Request that the data is transferred
@@ -1035,34 +1014,35 @@ func (o *DataOffer) Accept(serial uint32, mimeType string) {
 // both before and after wl_data_device.drop. Drag-and-drop destination
 // clients may preemptively fetch data or examine it more closely to
 // determine acceptance.
-func (o *DataOffer) Receive(mimeType string, fd int) {
-	var _buf [4096]byte
-	var _fd [1]int
-	n := 8
+func (_o *DataOffer) Receive(mimeType string, fd int) {
+	var _b [4096]byte
+	var _f [1]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
-	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 4) & ^0x3)
-	_fd[0] = fd
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	_n := uint32(8)
+	mimeType_lr := uint32(len(mimeType)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+4+mimeType_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(mimeType)+1))
+	copy(_b[_n+4:], mimeType)
+	_n += 4 + mimeType_lr
+	_f[0] = fd
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|1)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
 }
 
 // # Destroy data offer
 //
 // Destroy the data offer.
-func (o *DataOffer) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataOffer) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # The offer will no longer be used
@@ -1081,15 +1061,13 @@ func (o *DataOffer) Destroy() {
 //
 // If wl_data_offer.finish request is received for a non drag and drop
 // operation, the invalid_finish protocol error is raised.
-func (o *DataOffer) Finish() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataOffer) Finish() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 3)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|3)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set the available/preferred drag-and-drop actions
@@ -1125,19 +1103,15 @@ func (o *DataOffer) Finish() {
 //
 // This request can only be made on drag-and-drop offers, a protocol error
 // will be raised otherwise.
-func (o *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredAction DataDeviceManagerDndAction) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataOffer) SetActions(dndActions uint32, preferredAction uint32) {
+	var _b [16]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(dndActions))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(preferredAction))
-	n += 4
-	var _hdr = uint32((n << 16) | 4)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], dndActions)
+	binary.NativeEndian.PutUint32(_b[12:16], preferredAction)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|4)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Offer to transfer data
@@ -1381,33 +1355,34 @@ func (x DataSourceError) String() string {
 // This request adds a mime type to the set of mime types
 // advertised to targets.  Can be called several times to offer
 // multiple types.
-func (o *DataSource) Offer(mimeType string) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataSource) Offer(mimeType string) {
+	var _b [4096]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(mimeType)))
-	copy(_buf[n+4:], mimeType)
-	n += 4 + ((len(mimeType) + 4) & ^0x3)
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	_n := uint32(8)
+	mimeType_lr := uint32(len(mimeType)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+4+mimeType_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(mimeType)+1))
+	copy(_b[_n+4:], mimeType)
+	_n += 4 + mimeType_lr
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|0)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
 }
 
 // # Destroy the data source
 //
 // Destroy the data source.
-func (o *DataSource) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataSource) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Set the available drag-and-drop actions
@@ -1425,17 +1400,14 @@ func (o *DataSource) Destroy() {
 // used in drag-and-drop, so it must be performed before
 // wl_data_device.start_drag. Attempting to use the source other than
 // for drag-and-drop will raise a protocol error.
-func (o *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataSource) SetActions(dndActions uint32) {
+	var _b [12]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(dndActions))
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], dndActions)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Data transfer device
@@ -1678,26 +1650,17 @@ func (x DataDeviceError) String() string {
 // The given source may not be used in any further set_selection or
 // start_drag requests. Attempting to reuse a previously-used source
 // may send a used_source error.
-func (o *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, serial uint32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, serial uint32) {
+	var _b [24]byte
+	var _f [0]int
 
-	source_Id := (*Object)(&source).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], source_Id)
-	n += 4
-	origin_Id := (*Object)(&origin).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], origin_Id)
-	n += 4
-	icon_Id := (*Object)(&icon).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], icon_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&source).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&origin).GetId())
+	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&icon).GetId())
+	binary.NativeEndian.PutUint32(_b[20:24], serial)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Copy data to the selection
@@ -1710,35 +1673,28 @@ func (o *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, 
 // The given source may not be used in any further set_selection or
 // start_drag requests. Attempting to reuse a previously-used source
 // may send a used_source error.
-func (o *DataDevice) SetSelection(source DataSource, serial uint32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataDevice) SetSelection(source DataSource, serial uint32) {
+	var _b [16]byte
+	var _f [0]int
 
-	source_Id := (*Object)(&source).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], source_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&source).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], serial)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Destroy data device
 //
 // This request destroys the data device.
-func (o *DataDevice) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataDevice) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Data transfer interface
@@ -1807,44 +1763,34 @@ func (x DataDeviceManagerDndAction) String() string {
 // # Create a new data source
 //
 // Create a new data source.
-func (o *DataDeviceManager) CreateDataSource() DataSource {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataDeviceManager) CreateDataSource() DataSource {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &DataSourceInterface)
-	id_Id := id_Obj.GetId()
-	id := (DataSource)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &DataSourceInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := DataSource(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Create a new data device
 //
 // Create a new data device for a given seat.
-func (o *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
+	var _b [16]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &DataDeviceInterface)
-	id_Id := id_Obj.GetId()
-	id := (DataDevice)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	seat_Id := (*Object)(&seat).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], seat_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &DataDeviceInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := DataDevice(id_obj)
+	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&seat).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Create desktop-style surfaces
@@ -1895,24 +1841,18 @@ func (x ShellError) String() string {
 // already has another role, it raises a protocol error.
 //
 // Only one shell surface can be associated with a given surface.
-func (o *Shell) GetShellSurface(surface Surface) ShellSurface {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Shell) GetShellSurface(surface Surface) ShellSurface {
+	var _b [16]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &ShellSurfaceInterface)
-	id_Id := id_Obj.GetId()
-	id := (ShellSurface)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	surface_Id := (*Object)(&surface).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], surface_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &ShellSurfaceInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := ShellSurface(id_obj)
+	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&surface).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Desktop-style metadata interface
@@ -2114,17 +2054,14 @@ func (x ShellSurfaceFullscreenMethod) String() string {
 //
 // A client must respond to a ping event with a pong request or
 // the client may be deemed unresponsive.
-func (o *ShellSurface) Pong(serial uint32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) Pong(serial uint32) {
+	var _b [12]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], serial)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Start an interactive move
@@ -2134,20 +2071,15 @@ func (o *ShellSurface) Pong(serial uint32) {
 // This request must be used in response to a button press event.
 // The server may ignore move requests depending on the state of
 // the surface (e.g. fullscreen or maximized).
-func (o *ShellSurface) Move(seat Seat, serial uint32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) Move(seat Seat, serial uint32) {
+	var _b [16]byte
+	var _f [0]int
 
-	seat_Id := (*Object)(&seat).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], seat_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], serial)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Start an interactive resize
@@ -2157,22 +2089,16 @@ func (o *ShellSurface) Move(seat Seat, serial uint32) {
 // This request must be used in response to a button press event.
 // The server may ignore resize requests depending on the state of
 // the surface (e.g. fullscreen or maximized).
-func (o *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) Resize(seat Seat, serial uint32, edges uint32) {
+	var _b [20]byte
+	var _f [0]int
 
-	seat_Id := (*Object)(&seat).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], seat_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(edges))
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], serial)
+	binary.NativeEndian.PutUint32(_b[16:20], edges)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Make the surface a toplevel surface
@@ -2180,15 +2106,13 @@ func (o *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize
 // Map the surface as a toplevel surface.
 //
 // A toplevel surface is not fullscreen, maximized or transient.
-func (o *ShellSurface) SetToplevel() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetToplevel() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 3)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|3)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Make the surface a transient surface
@@ -2200,24 +2124,17 @@ func (o *ShellSurface) SetToplevel() {
 // parent surface, in surface-local coordinates.
 //
 // The flags argument controls details of the transient behaviour.
-func (o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags uint32) {
+	var _b [24]byte
+	var _f [0]int
 
-	parent_Id := (*Object)(&parent).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], parent_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(flags))
-	n += 4
-	var _hdr = uint32((n << 16) | 4)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&parent).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(x))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(y))
+	binary.NativeEndian.PutUint32(_b[20:24], flags)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|4)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Make the surface a fullscreen surface
@@ -2255,22 +2172,16 @@ func (o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags Shel
 // The compositor must reply to this request with a configure event
 // with the dimensions for the output on which the surface will
 // be made fullscreen.
-func (o *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framerate uint32, output Output) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetFullscreen(method uint32, framerate uint32, output Output) {
+	var _b [20]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(method))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], framerate)
-	n += 4
-	output_Id := (*Object)(&output).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], output_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 5)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], method)
+	binary.NativeEndian.PutUint32(_b[12:16], framerate)
+	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&output).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|5)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Make the surface a popup surface
@@ -2294,29 +2205,19 @@ func (o *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framer
 // The x and y arguments specify the location of the upper left
 // corner of the surface relative to the upper left corner of the
 // parent surface, in surface-local coordinates.
-func (o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags uint32) {
+	var _b [32]byte
+	var _f [0]int
 
-	seat_Id := (*Object)(&seat).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], seat_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	parent_Id := (*Object)(&parent).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], parent_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(flags))
-	n += 4
-	var _hdr = uint32((n << 16) | 6)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], serial)
+	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&parent).GetId())
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(x))
+	binary.NativeEndian.PutUint32(_b[24:28], uint32(y))
+	binary.NativeEndian.PutUint32(_b[28:32], flags)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (32<<16)|6)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Make the surface a maximized surface
@@ -2339,18 +2240,14 @@ func (o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int3
 // fullscreen shell surface.
 //
 // The details depend on the compositor implementation.
-func (o *ShellSurface) SetMaximized(output Output) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetMaximized(output Output) {
+	var _b [12]byte
+	var _f [0]int
 
-	output_Id := (*Object)(&output).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], output_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 7)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&output).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|7)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set surface title
@@ -2362,18 +2259,21 @@ func (o *ShellSurface) SetMaximized(output Output) {
 // compositor.
 //
 // The string must be encoded in UTF-8.
-func (o *ShellSurface) SetTitle(title string) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetTitle(title string) {
+	var _b [4096]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(title)))
-	copy(_buf[n+4:], title)
-	n += 4 + ((len(title) + 4) & ^0x3)
-	var _hdr = uint32((n << 16) | 8)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	_n := uint32(8)
+	title_lr := uint32(len(title)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+4+title_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(title)+1))
+	copy(_b[_n+4:], title)
+	_n += 4 + title_lr
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|8)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
 }
 
 // # Set surface class
@@ -2384,18 +2284,21 @@ func (o *ShellSurface) SetTitle(title string) {
 // to which the surface belongs. A common convention is to use the
 // file name (or the full path if it is a non-standard location) of
 // the application's .desktop file as the class.
-func (o *ShellSurface) SetClass(class string) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *ShellSurface) SetClass(class string) {
+	var _b [4096]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(len(class)))
-	copy(_buf[n+4:], class)
-	n += 4 + ((len(class) + 4) & ^0x3)
-	var _hdr = uint32((n << 16) | 9)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	_n := uint32(8)
+	class_lr := uint32(len(class)+4) & ^uint32(0x3)
+	if uint32(len(_b)) < _n+4+class_lr {
+		panic(ErrLongMessage)
+	}
+	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(class)+1))
+	copy(_b[_n+4:], class)
+	_n += 4 + class_lr
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|9)
+	(*Object)(_o).Enqueue(_b[:_n], _f[:])
 }
 
 // # An onscreen surface
@@ -2614,16 +2517,14 @@ func (x SurfaceError) String() string {
 // # Delete surface
 //
 // Deletes the surface and invalidates its object ID.
-func (o *Surface) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Set the surface contents
@@ -2692,22 +2593,16 @@ func (o *Surface) Destroy() {
 // maximise compatibility should not destroy pending buffers and should
 // ensure that they explicitly remove content from surfaces, even after
 // destroying buffers.
-func (o *Surface) Attach(buffer Buffer, x int32, y int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Attach(buffer Buffer, x int32, y int32) {
+	var _b [20]byte
+	var _f [0]int
 
-	buffer_Id := (*Object)(&buffer).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], buffer_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&buffer).GetId())
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(x))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(y))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Mark part of the surface damaged
@@ -2733,23 +2628,17 @@ func (o *Surface) Attach(buffer Buffer, x int32, y int32) {
 // Note! New clients should not use this request. Instead damage can be
 // posted with wl_surface.damage_buffer which uses buffer coordinates
 // instead of surface coordinates.
-func (o *Surface) Damage(x int32, y int32, width int32, height int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Damage(x int32, y int32, width int32, height int32) {
+	var _b [24]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(width))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(height))
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Request a frame throttling hint
@@ -2786,21 +2675,17 @@ func (o *Surface) Damage(x int32, y int32, width int32, height int32) {
 //
 // The callback_data passed in the callback is the current time, in
 // milliseconds, with an undefined base.
-func (o *Surface) Frame() Callback {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Frame() Callback {
+	var _b [12]byte
+	var _f [0]int
 
-	callback_Obj := (*Object)(o).MakeChild(0, &CallbackInterface)
-	callback_Id := callback_Obj.GetId()
-	callback := (Callback)(callback_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], callback_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 3)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return callback
+	callback_obj := (*Object)(_o).MakeChild(0, &CallbackInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], callback_obj.GetId())
+	_r := Callback(callback_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|3)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Set opaque region
@@ -2829,18 +2714,14 @@ func (o *Surface) Frame() Callback {
 // opaque region has copy semantics, and the wl_region object can be
 // destroyed immediately. A NULL wl_region causes the pending opaque
 // region to be set to empty.
-func (o *Surface) SetOpaqueRegion(region Region) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) SetOpaqueRegion(region Region) {
+	var _b [12]byte
+	var _f [0]int
 
-	region_Id := (*Object)(&region).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], region_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 4)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&region).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|4)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set input region
@@ -2867,18 +2748,14 @@ func (o *Surface) SetOpaqueRegion(region Region) {
 // has copy semantics, and the wl_region object can be destroyed
 // immediately. A NULL wl_region causes the input region to be set
 // to infinite.
-func (o *Surface) SetInputRegion(region Region) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) SetInputRegion(region Region) {
+	var _b [12]byte
+	var _f [0]int
 
-	region_Id := (*Object)(&region).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], region_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 5)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&region).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|5)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Commit pending surface state
@@ -2902,15 +2779,13 @@ func (o *Surface) SetInputRegion(region Region) {
 // to affect double-buffered state.
 //
 // Other interfaces may add further double-buffered surface state.
-func (o *Surface) Commit() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Commit() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 6)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|6)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Sets the buffer transformation
@@ -2946,17 +2821,14 @@ func (o *Surface) Commit() {
 // If transform is not one of the values from the
 // wl_output.transform enum the invalid_transform protocol error
 // is raised.
-func (o *Surface) SetBufferTransform(transform OutputTransform) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) SetBufferTransform(transform int32) {
+	var _b [12]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(transform))
-	n += 4
-	var _hdr = uint32((n << 16) | 7)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(transform))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|7)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Sets the buffer scaling factor
@@ -2984,17 +2856,14 @@ func (o *Surface) SetBufferTransform(transform OutputTransform) {
 //
 // If scale is not greater than 0 the invalid_scale protocol error is
 // raised.
-func (o *Surface) SetBufferScale(scale int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) SetBufferScale(scale int32) {
+	var _b [12]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(scale))
-	n += 4
-	var _hdr = uint32((n << 16) | 8)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(scale))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|8)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Mark part of the surface damaged using buffer coordinates
@@ -3031,23 +2900,17 @@ func (o *Surface) SetBufferScale(scale int32) {
 // kinds of damage into account will have to accumulate damage from the
 // two requests separately and only transform from one to the other
 // after receiving the wl_surface.commit.
-func (o *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
+	var _b [24]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(width))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(height))
-	n += 4
-	var _hdr = uint32((n << 16) | 9)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|9)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set the surface contents offset
@@ -3064,19 +2927,15 @@ func (o *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
 // This request is semantically equivalent to and the replaces the x and y
 // arguments in the wl_surface.attach request in wl_surface versions prior
 // to 5. See wl_surface.attach for details.
-func (o *Surface) Offset(x int32, y int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Surface) Offset(x int32, y int32) {
+	var _b [16]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	var _hdr = uint32((n << 16) | 10)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|10)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Group of input devices
@@ -3254,21 +3113,17 @@ func (x SeatError) String() string {
 // It is a protocol violation to issue this request on a seat that has
 // never had the pointer capability. The missing_capability error will
 // be sent in this case.
-func (o *Seat) GetPointer() Pointer {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Seat) GetPointer() Pointer {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &PointerInterface)
-	id_Id := id_Obj.GetId()
-	id := (Pointer)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &PointerInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Pointer(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Return keyboard object
@@ -3281,21 +3136,17 @@ func (o *Seat) GetPointer() Pointer {
 // It is a protocol violation to issue this request on a seat that has
 // never had the keyboard capability. The missing_capability error will
 // be sent in this case.
-func (o *Seat) GetKeyboard() Keyboard {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Seat) GetKeyboard() Keyboard {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &KeyboardInterface)
-	id_Id := id_Obj.GetId()
-	id := (Keyboard)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &KeyboardInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Keyboard(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Return touch object
@@ -3308,37 +3159,31 @@ func (o *Seat) GetKeyboard() Keyboard {
 // It is a protocol violation to issue this request on a seat that has
 // never had the touch capability. The missing_capability error will
 // be sent in this case.
-func (o *Seat) GetTouch() Touch {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Seat) GetTouch() Touch {
+	var _b [12]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &TouchInterface)
-	id_Id := id_Obj.GetId()
-	id := (Touch)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &TouchInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Touch(id_obj)
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Release the seat object
 //
 // Using this request a client can tell the server that it is not going to
 // use the seat object anymore.
-func (o *Seat) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Seat) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 3)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|3)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Pointer input device
@@ -3946,24 +3791,17 @@ func (x PointerAxisRelativeDirection) String() string {
 // The serial parameter must match the latest wl_pointer.enter
 // serial number sent to the client. Otherwise the request will be
 // ignored.
-func (o *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hotspotY int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hotspotY int32) {
+	var _b [24]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], serial)
-	n += 4
-	surface_Id := (*Object)(&surface).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], surface_Id)
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(hotspotX))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(hotspotY))
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], serial)
+	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&surface).GetId())
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(hotspotX))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(hotspotY))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Release the pointer object
@@ -3973,16 +3811,14 @@ func (o *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hots
 //
 // This request destroys the pointer proxy object, so clients must not call
 // wl_pointer_destroy() after using this request.
-func (o *Pointer) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Pointer) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Keyboard input device
@@ -4287,16 +4123,14 @@ func (x KeyboardKeyState) String() string {
 }
 
 // Release the keyboard object
-func (o *Keyboard) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Keyboard) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Touchscreen input device
@@ -4537,16 +4371,14 @@ type TouchListener interface {
 }
 
 // Release the touch object
-func (o *Touch) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Touch) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Compositor output region
@@ -4954,16 +4786,14 @@ func (x OutputMode) String() string {
 //
 // Using this request a client can tell the server that it is not going to
 // use the output object anymore.
-func (o *Output) Release() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Output) Release() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Region interface
@@ -4980,60 +4810,46 @@ var RegionInterface = Interface{Name: "region"}
 // # Destroy region
 //
 // Destroy the region.  This will invalidate the object ID.
-func (o *Region) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Region) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Add rectangle to region
 //
 // Add the specified rectangle to the region.
-func (o *Region) Add(x int32, y int32, width int32, height int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Region) Add(x int32, y int32, width int32, height int32) {
+	var _b [24]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(width))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(height))
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Subtract rectangle from region
 //
 // Subtract the specified rectangle from the region.
-func (o *Region) Subtract(x int32, y int32, width int32, height int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Region) Subtract(x int32, y int32, width int32, height int32) {
+	var _b [24]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(width))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(height))
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Sub-surface compositing
@@ -5087,16 +4903,14 @@ func (x SubcompositorError) String() string {
 // Informs the server that the client will not be using this
 // protocol object anymore. This does not affect any other
 // objects, wl_subsurface objects included.
-func (o *Subcompositor) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subcompositor) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Give a surface the role sub-surface
@@ -5120,27 +4934,19 @@ func (o *Subcompositor) Destroy() {
 //
 // This request modifies the behaviour of wl_surface.commit request on
 // the sub-surface, see the documentation on wl_subsurface interface.
-func (o *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
+	var _b [20]byte
+	var _f [0]int
 
-	id_Obj := (*Object)(o).MakeChild(0, &SubsurfaceInterface)
-	id_Id := id_Obj.GetId()
-	id := (Subsurface)(id_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], id_Id)
-	n += 4
-	surface_Id := (*Object)(&surface).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], surface_Id)
-	n += 4
-	parent_Id := (*Object)(&parent).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], parent_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	return id
+	id_obj := (*Object)(_o).MakeChild(0, &SubsurfaceInterface)
+	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
+	_r := Subsurface(id_obj)
+	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&surface).GetId())
+	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&parent).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	return _r
 }
 
 // # Sub-surface interface to a wl_surface
@@ -5227,16 +5033,14 @@ func (x SubsurfaceError) String() string {
 // that was turned into a sub-surface with a
 // wl_subcompositor.get_subsurface request. The wl_surface's association
 // to the parent is deleted. The wl_surface is unmapped immediately.
-func (o *Subsurface) Destroy() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) Destroy() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
-	(*Object)(o).Destroy()
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|0)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
+	(*Object)(_o).Destroy()
 }
 
 // # Reposition the sub-surface
@@ -5255,19 +5059,15 @@ func (o *Subsurface) Destroy() {
 // replaces the scheduled position from any previous request.
 //
 // The initial position is 0, 0.
-func (o *Subsurface) SetPosition(x int32, y int32) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) SetPosition(x int32, y int32) {
+	var _b [16]byte
+	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(x))
-	n += 4
-	binary.NativeEndian.PutUint32(_buf[n:], uint32(y))
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(x))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(y))
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|1)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Restack the sub-surface
@@ -5285,36 +5085,28 @@ func (o *Subsurface) SetPosition(x int32, y int32) {
 //
 // A new sub-surface is initially added as the top-most in the stack
 // of its siblings and parent.
-func (o *Subsurface) PlaceAbove(sibling Surface) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) PlaceAbove(sibling Surface) {
+	var _b [12]byte
+	var _f [0]int
 
-	sibling_Id := (*Object)(&sibling).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], sibling_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 2)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&sibling).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Restack the sub-surface
 //
 // The sub-surface is placed just below the reference surface.
 // See wl_subsurface.place_above.
-func (o *Subsurface) PlaceBelow(sibling Surface) {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) PlaceBelow(sibling Surface) {
+	var _b [12]byte
+	var _f [0]int
 
-	sibling_Id := (*Object)(&sibling).GetId()
-	binary.NativeEndian.PutUint32(_buf[n:], sibling_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 3)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&sibling).GetId())
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|3)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set sub-surface to synchronized mode
@@ -5332,15 +5124,13 @@ func (o *Subsurface) PlaceBelow(sibling Surface) {
 // parent surface commits do not (re-)apply old state.
 //
 // See wl_subsurface for the recursive effect of this mode.
-func (o *Subsurface) SetSync() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) SetSync() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 4)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|4)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }
 
 // # Set sub-surface to desynchronized mode
@@ -5364,13 +5154,11 @@ func (o *Subsurface) SetSync() {
 //
 // If a surface's parent surface behaves as desynchronized, then
 // the cached state is applied on set_desync.
-func (o *Subsurface) SetDesync() {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
+func (_o *Subsurface) SetDesync() {
+	var _b [8]byte
+	var _f [0]int
 
-	var _hdr = uint32((n << 16) | 5)
-	binary.NativeEndian.PutUint32(_buf[:], (*Object)(o).GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	(*Object)(o).Enqueue(_buf[:n], _fd[:])
+	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
+	binary.NativeEndian.PutUint32(_b[4:8], (8<<16)|5)
+	(*Object)(_o).Enqueue(_b[:], _f[:])
 }

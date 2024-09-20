@@ -1,4 +1,3 @@
-//
 // Copyright © 2008-2011 Kristian Høgsberg
 // Copyright © 2010-2011 Intel Corporation
 // Copyright © 2012-2013 Collabora, Ltd.
@@ -23,7 +22,6 @@
 // ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 // CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-//
 
 package wl
 
@@ -64,48 +62,73 @@ var _ = unix.Close
 // the object.
 type Registry Object
 
+type RegistryListener interface {
+	// # Announce global object
+	//
+	// Notify the client of global objects.
+	//
+	// The event notifies the client that a global object with
+	// the given name is now available, and it implements the
+	// given version of the given interface.
+	Global(name uint32, iface string, version uint32)
+
+	// # Announce removal of global object
+	//
+	// Notify the client of removed global objects.
+	//
+	// This event notifies the client that the global identified
+	// by name is no longer available.  If the client bound to
+	// the global using the bind request, the client should now
+	// destroy that object.
+	//
+	// The object remains valid and requests to the object will be
+	// ignored until the client destroys it, to avoid races between
+	// the global going away and a client sending a request to it.
+	GlobalRemove(name uint32)
+}
+
 // Note: Do not modify this variable.
 var RegistryInterface = Interface{
 	Dispatch: dispatchRegistry,
-	NumFd:    numFdsRegistry,
-	ErrorStr: errorStrRegistry,
-	Name:     "wl_registry",
+	ErrorStr: nil,
+	NumFd:    numFdRegistry,
+	Name:     "registry",
 }
 
 // Destroy renders the Registry inert and prepares to recycle its ID.
 func (o *Registry) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
+	(*Object)(o).Destroy()
 }
 
-// SetListener sets the event listener for the Registry. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Registry) SetListener(listener RegistryListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
+var _Registry_ops = [...]func(Object, RegistryListener, []byte, []int) error{dispatchRegistryGlobal, dispatchRegistryGlobalRemove}
 
-func dispatchRegistry(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
+func dispatchRegistry(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
-	listener := listenerAny.(RegistryListener)
 
-	switch op {
-	case 0:
-		return dispatchRegistryGlobal(obj, listener, msg, fd)
-	case 1:
-		return dispatchRegistryGlobalRemove(obj, listener, msg, fd)
-	}
-	return nil
+	return _Registry_ops[opcode](obj, l.(RegistryListener), msg, fd)
 }
 
-func numFdsRegistry(op uint16) (int, error) {
-	if op >= 2 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
+var _Registry_fd = [...]int{0, 0}
+
+func numFdRegistry(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Registry_fd)) {
+		return 0, ErrInvalidOpcode
 	}
-	return 0, nil
+	return _Registry_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Registry. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Registry) SetListener(listener RegistryListener) {
+	(*Object)(o).SetListener(listener)
 }
 
 func dispatchRegistryGlobal(obj Object, listener RegistryListener, msg []byte, fd []int) error {
@@ -141,35 +164,6 @@ func dispatchRegistryGlobalRemove(obj Object, listener RegistryListener, msg []b
 	argName := binary.NativeEndian.Uint32(msg[8:12])
 	listener.GlobalRemove(argName)
 	return nil
-}
-
-func errorStrRegistry(code uint32) string {
-	return fmt.Sprintf("invalid RegistryError(%d)", code)
-}
-
-type RegistryListener interface {
-	// # Announce global object
-	//
-	// Notify the client of global objects.
-	//
-	// The event notifies the client that a global object with
-	// the given name is now available, and it implements the
-	// given version of the given interface.
-	Global(name uint32, iface string, version uint32)
-
-	// # Announce removal of global object
-	//
-	// Notify the client of removed global objects.
-	//
-	// This event notifies the client that the global identified
-	// by name is no longer available.  If the client bound to
-	// the global using the bind request, the client should now
-	// destroy that object.
-	//
-	// The object remains valid and requests to the object will be
-	// ignored until the client destroys it, to avoid races between
-	// the global going away and a client sending a request to it.
-	GlobalRemove(name uint32)
 }
 
 // # Bind an object to the display
@@ -213,46 +207,55 @@ func (_o *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
 // factory interfaces, the wl_callback interface is frozen at version 1.
 type Callback Object
 
+type CallbackListener interface {
+	// # Done event
+	//
+	// Notify the client when the related request is done.
+	Done(callbackData uint32)
+}
+
 // Note: Do not modify this variable.
 var CallbackInterface = Interface{
 	Dispatch: dispatchCallback,
-	NumFd:    numFdsCallback,
-	ErrorStr: errorStrCallback,
-	Name:     "wl_callback",
+	ErrorStr: nil,
+	NumFd:    numFdCallback,
+	Name:     "callback",
 }
 
 // Destroy renders the Callback inert and prepares to recycle its ID.
 func (o *Callback) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
+	(*Object)(o).Destroy()
 }
 
-// SetListener sets the event listener for the Callback. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Callback) SetListener(listener CallbackListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
+var _Callback_ops = [...]func(Object, CallbackListener, []byte, []int) error{dispatchCallbackDone}
 
-func dispatchCallback(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
+func dispatchCallback(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
-	listener := listenerAny.(CallbackListener)
 
-	switch op {
-	case 0:
-		return dispatchCallbackDone(obj, listener, msg, fd)
-	}
-	return nil
+	return _Callback_ops[opcode](obj, l.(CallbackListener), msg, fd)
 }
 
-func numFdsCallback(op uint16) (int, error) {
-	if op >= 1 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
+var _Callback_fd = [...]int{0}
+
+func numFdCallback(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Callback_fd)) {
+		return 0, ErrInvalidOpcode
 	}
-	return 0, nil
+	return _Callback_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Callback. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Callback) SetListener(listener CallbackListener) {
+	(*Object)(o).SetListener(listener)
 }
 
 func dispatchCallbackDone(obj Object, listener CallbackListener, msg []byte, fd []int) error {
@@ -265,17 +268,6 @@ func dispatchCallbackDone(obj Object, listener CallbackListener, msg []byte, fd 
 	return nil
 }
 
-func errorStrCallback(code uint32) string {
-	return fmt.Sprintf("invalid CallbackError(%d)", code)
-}
-
-type CallbackListener interface {
-	// # Done event
-	//
-	// Notify the client when the related request is done.
-	Done(callbackData uint32)
-}
-
 // # The compositor singleton
 //
 // A compositor.  This object is a singleton global.  The
@@ -284,12 +276,16 @@ type CallbackListener interface {
 type Compositor Object
 
 // Note: Do not modify this variable.
-var CompositorInterface = Interface{Name: "compositor"}
+var CompositorInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: nil,
+	NumFd:    nil,
+	Name:     "compositor",
+}
 
 // Destroy renders the Compositor inert and prepares to recycle its ID.
 func (o *Compositor) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
+	(*Object)(o).Destroy()
 }
 
 // # Create new surface
@@ -336,7 +332,12 @@ func (_o *Compositor) CreateRegion() Region {
 type ShmPool Object
 
 // Note: Do not modify this variable.
-var ShmPoolInterface = Interface{Name: "shm_pool"}
+var ShmPoolInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: nil,
+	NumFd:    nil,
+	Name:     "shm_pool",
+}
 
 // # Create a buffer from the pool
 //
@@ -351,7 +352,7 @@ var ShmPoolInterface = Interface{Name: "shm_pool"}
 // A buffer will keep a reference to the pool it was created from
 // so it is valid to destroy the pool immediately after creating
 // a buffer from it.
-func (_o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format uint32) Buffer {
+func (_o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
 	var _b [32]byte
 	var _f [0]int
 
@@ -362,7 +363,7 @@ func (_o *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride 
 	binary.NativeEndian.PutUint32(_b[16:20], uint32(width))
 	binary.NativeEndian.PutUint32(_b[20:24], uint32(height))
 	binary.NativeEndian.PutUint32(_b[24:28], uint32(stride))
-	binary.NativeEndian.PutUint32(_b[28:32], format)
+	binary.NativeEndian.PutUint32(_b[28:32], uint32(format))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (32<<16)|0)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -421,55 +422,6 @@ func (_o *ShmPool) Resize(size int32) {
 // that can be used for buffers.
 type Shm Object
 
-// Note: Do not modify this variable.
-var ShmInterface = Interface{
-	Dispatch: dispatchShm,
-	NumFd:    numFdsShm,
-	ErrorStr: errorStrShm,
-	Name:     "wl_shm",
-}
-
-// SetListener sets the event listener for the Shm. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Shm) SetListener(listener ShmListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchShm(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(ShmListener)
-
-	switch op {
-	case 0:
-		return dispatchShmFormat(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsShm(op uint16) (int, error) {
-	if op >= 1 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchShmFormat(obj Object, listener ShmListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argFormat := binary.NativeEndian.Uint32(msg[8:12])
-	listener.Format(ShmFormat(argFormat))
-	return nil
-}
-
-func errorStrShm(code uint32) string {
-	return ShmError(code).String()
-}
-
 type ShmListener interface {
 	// # Pixel format description
 	//
@@ -479,28 +431,68 @@ type ShmListener interface {
 	Format(format ShmFormat)
 }
 
+// Note: Do not modify this variable.
+var ShmInterface = Interface{
+	Dispatch: dispatchShm,
+	ErrorStr: errorStrShm,
+	NumFd:    numFdShm,
+	Name:     "shm",
+}
+
+func errorStrShm(code uint32) string {
+	return ShmError(code).String()
+}
+
+var _Shm_ops = [...]func(Object, ShmListener, []byte, []int) error{dispatchShmFormat}
+
+func dispatchShm(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Shm_ops[opcode](obj, l.(ShmListener), msg, fd)
+}
+
+var _Shm_fd = [...]int{0}
+
+func numFdShm(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Shm_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Shm_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Shm. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Shm) SetListener(listener ShmListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # wl_shm error values
 //
 // These errors can be emitted in response to wl_shm requests.
 type ShmError int32
-
-const ShmErrorSince int = 0
 
 const (
 	ShmErrorInvalidFormat ShmError = 0 // Buffer format is not known
 	ShmErrorInvalidStride ShmError = 1 // Invalid size or stride during pool or buffer creation
 	ShmErrorInvalidFd     ShmError = 2 // Mmapping the file descriptor failed
 )
-
 const _ShmError_str = "invalid_formatinvalid_strideinvalid_fd"
 
 var _ShmError_idx = [...]uint8{0, 14, 28, 38}
 
-func (x ShmError) String() string {
-	if x < 0 || x >= ShmError(len(_ShmError_idx)-1) {
-		return fmt.Sprintf("ShmError(%d)", x)
+func (v ShmError) String() string {
+	if v < 0 || v >= ShmError(len(_ShmError_idx)-1) {
+		return fmt.Sprintf("ShmError(%d)", v)
 	}
-	return _ShmError_str[_ShmError_idx[x]:_ShmError_idx[x+1]]
+	return _ShmError_str[_ShmError_idx[v]:_ShmError_idx[v+1]]
 }
 
 // # Pixel formats
@@ -518,8 +510,6 @@ func (x ShmError) String() string {
 // For all wl_shm formats and unless specified in another protocol
 // extension, pre-multiplied alpha is used for pixel values.
 type ShmFormat int32
-
-const ShmFormatSince int = 0
 
 const (
 	ShmFormatArgb8888             ShmFormat = 0          // 32-bit ARGB format, [31:0] A:R:G:B 8:8:8:8 little endian
@@ -646,16 +636,24 @@ const (
 	ShmFormatXvuy8888             ShmFormat = 0x59555658 // [31:0] X:Cr:Cb:Y 8:8:8:8 little endian
 	ShmFormatP030                 ShmFormat = 0x30333050 // 2x2 subsampled Cr:Cb plane 10 bits per channel packed
 )
-
 const _ShmFormat_str = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030"
 
 var _ShmFormat_map = map[ShmFormat]string{0: _ShmFormat_str[0:8], 0x20203143: _ShmFormat_str[799:801], 0x20203144: _ShmFormat_str[805:807], 0x20203152: _ShmFormat_str[813:815], 0x20203243: _ShmFormat_str[801:803], 0x20203244: _ShmFormat_str[807:809], 0x20203252: _ShmFormat_str[815:817], 0x20203443: _ShmFormat_str[803:805], 0x20203444: _ShmFormat_str[809:811], 0x20203452: _ShmFormat_str[817:819], 0x20203843: _ShmFormat_str[16:18], 0x20203844: _ShmFormat_str[811:813], 0x20203852: _ShmFormat_str[414:416], 0x20303152: _ShmFormat_str[819:822], 0x20323152: _ShmFormat_str[822:825], 0x20363152: _ShmFormat_str[416:419], 0x30313050: _ShmFormat_str[707:711], 0x30313250: _ShmFormat_str[703:707], 0x30313259: _ShmFormat_str[514:518], 0x30313451: _ShmFormat_str[743:747], 0x30313459: _ShmFormat_str[526:530], 0x30314241: _ShmFormat_str[719:739], 0x30315559: _ShmFormat_str[603:615], 0x30333050: _ShmFormat_str[841:845], 0x30334142: _ShmFormat_str[307:318], 0x30334152: _ShmFormat_str[296:307], 0x30334241: _ShmFormat_str[285:296], 0x30334258: _ShmFormat_str[241:252], 0x30335241: _ShmFormat_str[274:285], 0x30335258: _ShmFormat_str[230:241], 0x30335556: _ShmFormat_str[505:514], 0x30335658: _ShmFormat_str[538:549], 0x30335842: _ShmFormat_str[263:274], 0x30335852: _ShmFormat_str[252:263], 0x304c3058: _ShmFormat_str[580:584], 0x304c3059: _ShmFormat_str[576:580], 0x31303451: _ShmFormat_str[747:751], 0x31315559: _ShmFormat_str[366:372], 0x31315659: _ShmFormat_str[372:378], 0x3132564e: _ShmFormat_str[342:346], 0x3136564e: _ShmFormat_str[350:354], 0x32313050: _ShmFormat_str[711:715], 0x32313259: _ShmFormat_str[518:522], 0x32313459: _ShmFormat_str[530:534], 0x32314142: _ShmFormat_str[86:94], 0x32314152: _ShmFormat_str[78:86], 0x32314241: _ShmFormat_str[70:78], 0x32314258: _ShmFormat_str[38:46], 0x32315241: _ShmFormat_str[62:70], 0x32315258: _ShmFormat_str[30:38], 0x32315559: _ShmFormat_str[378:384], 0x3231564e: _ShmFormat_str[338:342], 0x32315659: _ShmFormat_str[384:390], 0x32315842: _ShmFormat_str[54:62], 0x32315852: _ShmFormat_str[46:54], 0x32334752: _ShmFormat_str[427:433], 0x32335247: _ShmFormat_str[433:439], 0x3234564e: _ShmFormat_str[699:703], 0x324c3058: _ShmFormat_str[588:592], 0x324c3059: _ShmFormat_str[584:588], 0x34324142: _ShmFormat_str[222:230], 0x34324152: _ShmFormat_str[214:222], 0x34324241: _ShmFormat_str[206:214], 0x34324258: _ShmFormat_str[182:190], 0x34324742: _ShmFormat_str[176:182], 0x34324752: _ShmFormat_str[170:176], 0x34325556: _ShmFormat_str[499:505], 0x34325559: _ShmFormat_str[402:408], 0x3432564e: _ShmFormat_str[695:699], 0x34325659: _ShmFormat_str[408:414], 0x34325842: _ShmFormat_str[198:206], 0x34325852: _ShmFormat_str[190:198], 0x35314142: _ShmFormat_str[150:158], 0x35314152: _ShmFormat_str[142:150], 0x35314241: _ShmFormat_str[134:142], 0x35314258: _ShmFormat_str[102:110], 0x35315241: _ShmFormat_str[126:134], 0x35315258: _ShmFormat_str[94:102], 0x3531564e: _ShmFormat_str[739:743], 0x35315842: _ShmFormat_str[118:126], 0x35315852: _ShmFormat_str[110:118], 0x36313050: _ShmFormat_str[715:719], 0x36313259: _ShmFormat_str[522:526], 0x36313459: _ShmFormat_str[534:538], 0x36314742: _ShmFormat_str[164:170], 0x36314752: _ShmFormat_str[158:164], 0x36315559: _ShmFormat_str[390:396], 0x3631564e: _ShmFormat_str[346:350], 0x36315659: _ShmFormat_str[396:402], 0x36335658: _ShmFormat_str[549:564], 0x38305559: _ShmFormat_str[592:603], 0x38344241: _ShmFormat_str[787:799], 0x38344258: _ShmFormat_str[763:775], 0x38345241: _ShmFormat_str[775:787], 0x38345258: _ShmFormat_str[751:763], 0x38345658: _ShmFormat_str[564:576], 0x38384752: _ShmFormat_str[419:423], 0x38385247: _ShmFormat_str[423:427], 0x38413542: _ShmFormat_str[686:695], 0x38413552: _ShmFormat_str[677:686], 0x38413842: _ShmFormat_str[668:677], 0x38413852: _ShmFormat_str[659:668], 0x38414258: _ShmFormat_str[626:637], 0x38415258: _ShmFormat_str[615:626], 0x38415842: _ShmFormat_str[648:659], 0x38415852: _ShmFormat_str[637:648], 0x38424752: _ShmFormat_str[18:24], 0x38524742: _ShmFormat_str[24:30], 0x39555659: _ShmFormat_str[360:366], 0x39565559: _ShmFormat_str[354:360], 0x48344241: _ShmFormat_str[478:491], 0x48344258: _ShmFormat_str[452:465], 0x48345241: _ShmFormat_str[465:478], 0x48345258: _ShmFormat_str[439:452], 0x55595659: _ShmFormat_str[322:326], 0x56555941: _ShmFormat_str[334:338], 0x56555958: _ShmFormat_str[491:499], 0x56595559: _ShmFormat_str[318:322], 0x59555641: _ShmFormat_str[825:833], 0x59555658: _ShmFormat_str[833:841], 0x59555956: _ShmFormat_str[330:334], 0x59565955: _ShmFormat_str[326:330], 1: _ShmFormat_str[8:16]}
 
-func (x ShmFormat) String() string {
-	if str, ok := _ShmFormat_map[x]; ok {
+func (v ShmFormat) String() string {
+	if str, ok := _ShmFormat_map[v]; ok {
 		return str
 	}
-	return fmt.Sprintf("ShmFormat(%d)", x)
+	return fmt.Sprintf("ShmFormat(%d)", v)
+}
+
+func dispatchShmFormat(obj Object, listener ShmListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFormat := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Format(ShmFormat(argFormat))
+	return nil
 }
 
 // # Create a shm pool
@@ -715,51 +713,6 @@ func (_o *Shm) Release() {
 // factory interfaces, the wl_buffer interface is frozen at version 1.
 type Buffer Object
 
-// Note: Do not modify this variable.
-var BufferInterface = Interface{
-	Dispatch: dispatchBuffer,
-	NumFd:    numFdsBuffer,
-	ErrorStr: errorStrBuffer,
-	Name:     "wl_buffer",
-}
-
-// SetListener sets the event listener for the Buffer. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Buffer) SetListener(listener BufferListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchBuffer(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(BufferListener)
-
-	switch op {
-	case 0:
-		return dispatchBufferRelease(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsBuffer(op uint16) (int, error) {
-	if op >= 1 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchBufferRelease(obj Object, listener BufferListener, msg []byte, fd []int) error {
-	listener.Release()
-	return nil
-}
-
-func errorStrBuffer(code uint32) string {
-	return fmt.Sprintf("invalid BufferError(%d)", code)
-}
-
 type BufferListener interface {
 	// # Compositor releases buffer
 	//
@@ -776,6 +729,49 @@ type BufferListener interface {
 	// wl_surface contents, e.g. as a GL texture. This is an important
 	// optimization for GL(ES) compositors with wl_shm clients.
 	Release()
+}
+
+// Note: Do not modify this variable.
+var BufferInterface = Interface{
+	Dispatch: dispatchBuffer,
+	ErrorStr: nil,
+	NumFd:    numFdBuffer,
+	Name:     "buffer",
+}
+var _Buffer_ops = [...]func(Object, BufferListener, []byte, []int) error{dispatchBufferRelease}
+
+func dispatchBuffer(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Buffer_ops[opcode](obj, l.(BufferListener), msg, fd)
+}
+
+var _Buffer_fd = [...]int{0}
+
+func numFdBuffer(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Buffer_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Buffer_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Buffer. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Buffer) SetListener(listener BufferListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+func dispatchBufferRelease(obj Object, listener BufferListener, msg []byte, fd []int) error {
+	listener.Release()
+	return nil
 }
 
 // # Destroy a buffer
@@ -803,84 +799,6 @@ func (_o *Buffer) Destroy() {
 // converted to and provides the mechanism for transferring the
 // data directly from the source client.
 type DataOffer Object
-
-// Note: Do not modify this variable.
-var DataOfferInterface = Interface{
-	Dispatch: dispatchDataOffer,
-	NumFd:    numFdsDataOffer,
-	ErrorStr: errorStrDataOffer,
-	Name:     "wl_data_offer",
-}
-
-// SetListener sets the event listener for the DataOffer. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *DataOffer) SetListener(listener DataOfferListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchDataOffer(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(DataOfferListener)
-
-	switch op {
-	case 0:
-		return dispatchDataOfferOffer(obj, listener, msg, fd)
-	case 1:
-		return dispatchDataOfferSourceActions(obj, listener, msg, fd)
-	case 2:
-		return dispatchDataOfferAction(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsDataOffer(op uint16) (int, error) {
-	if op >= 3 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchDataOfferOffer(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argMimeType_l == 0 {
-		return ErrZeroLength
-	}
-	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argMimeType_lr {
-		return ErrShortMessage
-	}
-	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
-	n += 4 + argMimeType_lr
-	listener.Offer(argMimeType)
-	return nil
-}
-
-func dispatchDataOfferSourceActions(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argSourceActions := binary.NativeEndian.Uint32(msg[8:12])
-	listener.SourceActions(DataDeviceManagerDndAction(argSourceActions))
-	return nil
-}
-
-func dispatchDataOfferAction(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
-	listener.Action(DataDeviceManagerDndAction(argDndAction))
-	return nil
-}
-
-func errorStrDataOffer(code uint32) string {
-	return DataOfferError(code).String()
-}
 
 type DataOfferListener interface {
 	// # Advertise offered mime type
@@ -937,9 +855,50 @@ type DataOfferListener interface {
 	Action(dndAction DataDeviceManagerDndAction)
 }
 
-type DataOfferError int32
+// Note: Do not modify this variable.
+var DataOfferInterface = Interface{
+	Dispatch: dispatchDataOffer,
+	ErrorStr: errorStrDataOffer,
+	NumFd:    numFdDataOffer,
+	Name:     "data_offer",
+}
 
-const DataOfferErrorSince int = 0
+func errorStrDataOffer(code uint32) string {
+	return DataOfferError(code).String()
+}
+
+var _DataOffer_ops = [...]func(Object, DataOfferListener, []byte, []int) error{dispatchDataOfferOffer, dispatchDataOfferSourceActions, dispatchDataOfferAction}
+
+func dispatchDataOffer(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _DataOffer_ops[opcode](obj, l.(DataOfferListener), msg, fd)
+}
+
+var _DataOffer_fd = [...]int{0, 0, 0}
+
+func numFdDataOffer(opcode uint16) (int, error) {
+	if opcode > uint16(len(_DataOffer_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _DataOffer_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the DataOffer. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *DataOffer) SetListener(listener DataOfferListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+type DataOfferError int32
 
 const (
 	DataOfferErrorInvalidFinish     DataOfferError = 0 // Finish request was called untimely
@@ -947,16 +906,49 @@ const (
 	DataOfferErrorInvalidAction     DataOfferError = 2 // Action argument has an invalid value
 	DataOfferErrorInvalidOffer      DataOfferError = 3 // Offer doesn't accept this request
 )
-
 const _DataOfferError_str = "invalid_finishinvalid_action_maskinvalid_actioninvalid_offer"
 
 var _DataOfferError_idx = [...]uint8{0, 14, 33, 47, 60}
 
-func (x DataOfferError) String() string {
-	if x < 0 || x >= DataOfferError(len(_DataOfferError_idx)-1) {
-		return fmt.Sprintf("DataOfferError(%d)", x)
+func (v DataOfferError) String() string {
+	if v < 0 || v >= DataOfferError(len(_DataOfferError_idx)-1) {
+		return fmt.Sprintf("DataOfferError(%d)", v)
 	}
-	return _DataOfferError_str[_DataOfferError_idx[x]:_DataOfferError_idx[x+1]]
+	return _DataOfferError_str[_DataOfferError_idx[v]:_DataOfferError_idx[v+1]]
+}
+
+func dispatchDataOfferOffer(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	listener.Offer(argMimeType)
+	return nil
+}
+
+func dispatchDataOfferSourceActions(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argSourceActions := binary.NativeEndian.Uint32(msg[8:12])
+	listener.SourceActions(DataDeviceManagerDndAction(argSourceActions))
+	return nil
+}
+
+func dispatchDataOfferAction(obj Object, listener DataOfferListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	return nil
 }
 
 // # Accept one of the offered mime types
@@ -1103,12 +1095,12 @@ func (_o *DataOffer) Finish() {
 //
 // This request can only be made on drag-and-drop offers, a protocol error
 // will be raised otherwise.
-func (_o *DataOffer) SetActions(dndActions uint32, preferredAction uint32) {
+func (_o *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredAction DataDeviceManagerDndAction) {
 	var _b [16]byte
 	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_b[8:12], dndActions)
-	binary.NativeEndian.PutUint32(_b[12:16], preferredAction)
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(dndActions))
+	binary.NativeEndian.PutUint32(_b[12:16], uint32(preferredAction))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|4)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -1121,121 +1113,6 @@ func (_o *DataOffer) SetActions(dndActions uint32, preferredAction uint32) {
 // provides a way to describe the offered data and a way to respond
 // to requests to transfer the data.
 type DataSource Object
-
-// Note: Do not modify this variable.
-var DataSourceInterface = Interface{
-	Dispatch: dispatchDataSource,
-	NumFd:    numFdsDataSource,
-	ErrorStr: errorStrDataSource,
-	Name:     "wl_data_source",
-}
-
-// SetListener sets the event listener for the DataSource. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *DataSource) SetListener(listener DataSourceListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-var _DataSource_fd = [...]int{0, 1, 0, 0, 0, 0}
-
-func dispatchDataSource(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	listener := listenerAny.(DataSourceListener)
-
-	switch op {
-	case 0:
-		return dispatchDataSourceTarget(obj, listener, msg, fd)
-	case 1:
-		return dispatchDataSourceSend(obj, listener, msg, fd)
-	case 2:
-		return dispatchDataSourceCancelled(obj, listener, msg, fd)
-	case 3:
-		return dispatchDataSourceDndDropPerformed(obj, listener, msg, fd)
-	case 4:
-		return dispatchDataSourceDndFinished(obj, listener, msg, fd)
-	case 5:
-		return dispatchDataSourceAction(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsDataSource(op uint16) (int, error) {
-	if op >= 6 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return _DataSource_fd[op], nil
-}
-
-func dispatchDataSourceTarget(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argMimeType_l == 0 {
-		return ErrZeroLength
-	}
-	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argMimeType_lr {
-		return ErrShortMessage
-	}
-	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
-	n += 4 + argMimeType_lr
-	listener.Target(argMimeType)
-	return nil
-}
-
-func dispatchDataSourceSend(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	_ = fd[1]
-	n := uint32(8)
-	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argMimeType_l == 0 {
-		return ErrZeroLength
-	}
-	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argMimeType_lr {
-		return ErrShortMessage
-	}
-	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
-	n += 4 + argMimeType_lr
-	argFd := fd[0]
-	listener.Send(argMimeType, argFd)
-	return nil
-}
-
-func dispatchDataSourceCancelled(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	listener.Cancelled()
-	return nil
-}
-
-func dispatchDataSourceDndDropPerformed(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	listener.DndDropPerformed()
-	return nil
-}
-
-func dispatchDataSourceDndFinished(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	listener.DndFinished()
-	return nil
-}
-
-func dispatchDataSourceAction(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
-	listener.Action(DataDeviceManagerDndAction(argDndAction))
-	return nil
-}
-
-func errorStrDataSource(code uint32) string {
-	return DataSourceError(code).String()
-}
 
 type DataSourceListener interface {
 	// # A target accepts an offered mime type
@@ -1330,24 +1207,122 @@ type DataSourceListener interface {
 	Action(dndAction DataDeviceManagerDndAction)
 }
 
-type DataSourceError int32
+// Note: Do not modify this variable.
+var DataSourceInterface = Interface{
+	Dispatch: dispatchDataSource,
+	ErrorStr: errorStrDataSource,
+	NumFd:    numFdDataSource,
+	Name:     "data_source",
+}
 
-const DataSourceErrorSince int = 0
+func errorStrDataSource(code uint32) string {
+	return DataSourceError(code).String()
+}
+
+var _DataSource_ops = [...]func(Object, DataSourceListener, []byte, []int) error{dispatchDataSourceTarget, dispatchDataSourceSend, dispatchDataSourceCancelled, dispatchDataSourceDndDropPerformed, dispatchDataSourceDndFinished, dispatchDataSourceAction}
+
+func dispatchDataSource(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _DataSource_ops[opcode](obj, l.(DataSourceListener), msg, fd)
+}
+
+var _DataSource_fd = [...]int{0, 1, 0, 0, 0, 0}
+
+func numFdDataSource(opcode uint16) (int, error) {
+	if opcode > uint16(len(_DataSource_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _DataSource_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the DataSource. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *DataSource) SetListener(listener DataSourceListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+type DataSourceError int32
 
 const (
 	DataSourceErrorInvalidActionMask DataSourceError = 0 // Action mask contains invalid values
 	DataSourceErrorInvalidSource     DataSourceError = 1 // Source doesn't accept this request
 )
-
 const _DataSourceError_str = "invalid_action_maskinvalid_source"
 
 var _DataSourceError_idx = [...]uint8{0, 19, 33}
 
-func (x DataSourceError) String() string {
-	if x < 0 || x >= DataSourceError(len(_DataSourceError_idx)-1) {
-		return fmt.Sprintf("DataSourceError(%d)", x)
+func (v DataSourceError) String() string {
+	if v < 0 || v >= DataSourceError(len(_DataSourceError_idx)-1) {
+		return fmt.Sprintf("DataSourceError(%d)", v)
 	}
-	return _DataSourceError_str[_DataSourceError_idx[x]:_DataSourceError_idx[x+1]]
+	return _DataSourceError_str[_DataSourceError_idx[v]:_DataSourceError_idx[v+1]]
+}
+
+func dispatchDataSourceTarget(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	listener.Target(argMimeType)
+	return nil
+}
+
+func dispatchDataSourceSend(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	_ = fd[1]
+	n := uint32(8)
+	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMimeType_l == 0 {
+		return ErrZeroLength
+	}
+	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMimeType_lr {
+		return ErrShortMessage
+	}
+	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
+	n += 4 + argMimeType_lr
+	argFd := fd[0]
+	listener.Send(argMimeType, argFd)
+	return nil
+}
+
+func dispatchDataSourceCancelled(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.Cancelled()
+	return nil
+}
+
+func dispatchDataSourceDndDropPerformed(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.DndDropPerformed()
+	return nil
+}
+
+func dispatchDataSourceDndFinished(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	listener.DndFinished()
+	return nil
+}
+
+func dispatchDataSourceAction(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argDndAction := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	return nil
 }
 
 // # Add an offered mime type
@@ -1400,11 +1375,11 @@ func (_o *DataSource) Destroy() {
 // used in drag-and-drop, so it must be performed before
 // wl_data_device.start_drag. Attempting to use the source other than
 // for drag-and-drop will raise a protocol error.
-func (_o *DataSource) SetActions(dndActions uint32) {
+func (_o *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
 	var _b [12]byte
 	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_b[8:12], dndActions)
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(dndActions))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -1418,117 +1393,6 @@ func (_o *DataSource) SetActions(dndActions uint32) {
 // A wl_data_device provides access to inter-client data transfer
 // mechanisms such as copy-and-paste and drag-and-drop.
 type DataDevice Object
-
-// Note: Do not modify this variable.
-var DataDeviceInterface = Interface{
-	Dispatch: dispatchDataDevice,
-	NumFd:    numFdsDataDevice,
-	ErrorStr: errorStrDataDevice,
-	Name:     "wl_data_device",
-}
-
-// SetListener sets the event listener for the DataDevice. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *DataDevice) SetListener(listener DataDeviceListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchDataDevice(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(DataDeviceListener)
-
-	switch op {
-	case 0:
-		return dispatchDataDeviceDataOffer(obj, listener, msg, fd)
-	case 1:
-		return dispatchDataDeviceEnter(obj, listener, msg, fd)
-	case 2:
-		return dispatchDataDeviceLeave(obj, listener, msg, fd)
-	case 3:
-		return dispatchDataDeviceMotion(obj, listener, msg, fd)
-	case 4:
-		return dispatchDataDeviceDrop(obj, listener, msg, fd)
-	case 5:
-		return dispatchDataDeviceSelection(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsDataDevice(op uint16) (int, error) {
-	if op >= 6 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchDataDeviceDataOffer(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argId := obj.MakeChild(binary.NativeEndian.Uint32(msg[8:12]), &DataOfferInterface)
-	listener.DataOffer(DataOffer(argId))
-	return nil
-}
-
-func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	if len(msg) < 28 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
-	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[24:28]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
-	return nil
-}
-
-func dispatchDataDeviceLeave(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	listener.Leave()
-	return nil
-}
-
-func dispatchDataDeviceMotion(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argTime := binary.NativeEndian.Uint32(msg[8:12])
-	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
-	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	listener.Motion(argTime, argX, argY)
-	return nil
-}
-
-func dispatchDataDeviceDrop(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	listener.Drop()
-	return nil
-}
-
-func dispatchDataDeviceSelection(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Selection(DataOffer(argId))
-	return nil
-}
-
-func errorStrDataDevice(code uint32) string {
-	return DataDeviceError(code).String()
-}
 
 type DataDeviceListener interface {
 	// # Introduce a new wl_data_offer
@@ -1599,24 +1463,125 @@ type DataDeviceListener interface {
 	Selection(id DataOffer)
 }
 
-type DataDeviceError int32
+// Note: Do not modify this variable.
+var DataDeviceInterface = Interface{
+	Dispatch: dispatchDataDevice,
+	ErrorStr: errorStrDataDevice,
+	NumFd:    numFdDataDevice,
+	Name:     "data_device",
+}
 
-const DataDeviceErrorSince int = 0
+func errorStrDataDevice(code uint32) string {
+	return DataDeviceError(code).String()
+}
+
+var _DataDevice_ops = [...]func(Object, DataDeviceListener, []byte, []int) error{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection}
+
+func dispatchDataDevice(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _DataDevice_ops[opcode](obj, l.(DataDeviceListener), msg, fd)
+}
+
+var _DataDevice_fd = [...]int{0, 0, 0, 0, 0, 0}
+
+func numFdDataDevice(opcode uint16) (int, error) {
+	if opcode > uint16(len(_DataDevice_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _DataDevice_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the DataDevice. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *DataDevice) SetListener(listener DataDeviceListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+type DataDeviceError int32
 
 const (
 	DataDeviceErrorRole       DataDeviceError = 0 // Given wl_surface has another role
 	DataDeviceErrorUsedSource DataDeviceError = 1 // Source has already been used
 )
-
 const _DataDeviceError_str = "roleused_source"
 
 var _DataDeviceError_idx = [...]uint8{0, 4, 15}
 
-func (x DataDeviceError) String() string {
-	if x < 0 || x >= DataDeviceError(len(_DataDeviceError_idx)-1) {
-		return fmt.Sprintf("DataDeviceError(%d)", x)
+func (v DataDeviceError) String() string {
+	if v < 0 || v >= DataDeviceError(len(_DataDeviceError_idx)-1) {
+		return fmt.Sprintf("DataDeviceError(%d)", v)
 	}
-	return _DataDeviceError_str[_DataDeviceError_idx[x]:_DataDeviceError_idx[x+1]]
+	return _DataDeviceError_str[_DataDeviceError_idx[v]:_DataDeviceError_idx[v+1]]
+}
+
+func dispatchDataDeviceDataOffer(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argId := obj.MakeChild(binary.NativeEndian.Uint32(msg[8:12]), &DataOfferInterface)
+	listener.DataOffer(DataOffer(argId))
+	return nil
+}
+
+func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 28 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[24:28]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
+	return nil
+}
+
+func dispatchDataDeviceLeave(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	listener.Leave()
+	return nil
+}
+
+func dispatchDataDeviceMotion(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Motion(argTime, argX, argY)
+	return nil
+}
+
+func dispatchDataDeviceDrop(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	listener.Drop()
+	return nil
+}
+
+func dispatchDataDeviceSelection(obj Object, listener DataDeviceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Selection(DataOffer(argId))
+	return nil
 }
 
 // # Start drag-and-drop operation
@@ -1712,12 +1677,16 @@ func (_o *DataDevice) Release() {
 type DataDeviceManager Object
 
 // Note: Do not modify this variable.
-var DataDeviceManagerInterface = Interface{Name: "data_device_manager"}
+var DataDeviceManagerInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: nil,
+	NumFd:    nil,
+	Name:     "data_device_manager",
+}
 
 // Destroy renders the DataDeviceManager inert and prepares to recycle its ID.
 func (o *DataDeviceManager) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
+	(*Object)(o).Destroy()
 }
 
 // # Drag and drop actions
@@ -1747,8 +1716,6 @@ func (o *DataDeviceManager) Destroy() {
 // actions (e.g. "ask").
 type DataDeviceManagerDndAction uint32
 
-const DataDeviceManagerDndActionSince int = 3
-
 const (
 	DataDeviceManagerDndActionNone DataDeviceManagerDndAction = 0 // No action
 	DataDeviceManagerDndActionCopy DataDeviceManagerDndAction = 1 // Copy action
@@ -1756,8 +1723,8 @@ const (
 	DataDeviceManagerDndActionAsk  DataDeviceManagerDndAction = 4 // Ask action
 )
 
-func (x DataDeviceManagerDndAction) String() string {
-	return fmt.Sprintf("DataDeviceManagerDndAction(%x)", uint32(x))
+func (v DataDeviceManagerDndAction) String() string {
+	return fmt.Sprintf("DataDeviceManagerDndAction(%x)", uint32(v))
 }
 
 // # Create a new data source
@@ -1807,31 +1774,36 @@ func (_o *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 type Shell Object
 
 // Note: Do not modify this variable.
-var ShellInterface = Interface{Name: "shell"}
+var ShellInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: errorStrShell,
+	NumFd:    nil,
+	Name:     "shell",
+}
 
 // Destroy renders the Shell inert and prepares to recycle its ID.
 func (o *Shell) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
+	(*Object)(o).Destroy()
+}
+
+func errorStrShell(code uint32) string {
+	return ShellError(code).String()
 }
 
 type ShellError int32
 
-const ShellErrorSince int = 0
-
 const (
 	ShellErrorRole ShellError = 0 // Given wl_surface has another role
 )
-
 const _ShellError_str = "role"
 
 var _ShellError_idx = [...]uint8{0, 4}
 
-func (x ShellError) String() string {
-	if x < 0 || x >= ShellError(len(_ShellError_idx)-1) {
-		return fmt.Sprintf("ShellError(%d)", x)
+func (v ShellError) String() string {
+	if v < 0 || v >= ShellError(len(_ShellError_idx)-1) {
+		return fmt.Sprintf("ShellError(%d)", v)
 	}
-	return _ShellError_str[_ShellError_idx[x]:_ShellError_idx[x+1]]
+	return _ShellError_str[_ShellError_idx[v]:_ShellError_idx[v+1]]
 }
 
 // # Create a shell surface from a surface
@@ -1870,81 +1842,6 @@ func (_o *Shell) GetShellSurface(surface Surface) ShellSurface {
 // the wl_surface object.
 type ShellSurface Object
 
-// Note: Do not modify this variable.
-var ShellSurfaceInterface = Interface{
-	Dispatch: dispatchShellSurface,
-	NumFd:    numFdsShellSurface,
-	ErrorStr: errorStrShellSurface,
-	Name:     "wl_shell_surface",
-}
-
-// Destroy renders the ShellSurface inert and prepares to recycle its ID.
-func (o *ShellSurface) Destroy() {
-	obj := (*Object)(o)
-	obj.Destroy()
-}
-
-// SetListener sets the event listener for the ShellSurface. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *ShellSurface) SetListener(listener ShellSurfaceListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchShellSurface(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(ShellSurfaceListener)
-
-	switch op {
-	case 0:
-		return dispatchShellSurfacePing(obj, listener, msg, fd)
-	case 1:
-		return dispatchShellSurfaceConfigure(obj, listener, msg, fd)
-	case 2:
-		return dispatchShellSurfacePopupDone(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsShellSurface(op uint16) (int, error) {
-	if op >= 3 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchShellSurfacePing(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	listener.Ping(argSerial)
-	return nil
-}
-
-func dispatchShellSurfaceConfigure(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argEdges := binary.NativeEndian.Uint32(msg[8:12])
-	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
-	listener.Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
-	return nil
-}
-
-func dispatchShellSurfacePopupDone(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
-	listener.PopupDone()
-	return nil
-}
-
-func errorStrShellSurface(code uint32) string {
-	return fmt.Sprintf("invalid ShellSurfaceError(%d)", code)
-}
-
 type ShellSurfaceListener interface {
 	// # Ping client
 	//
@@ -1981,6 +1878,50 @@ type ShellSurfaceListener interface {
 	PopupDone()
 }
 
+// Note: Do not modify this variable.
+var ShellSurfaceInterface = Interface{
+	Dispatch: dispatchShellSurface,
+	ErrorStr: nil,
+	NumFd:    numFdShellSurface,
+	Name:     "shell_surface",
+}
+
+// Destroy renders the ShellSurface inert and prepares to recycle its ID.
+func (o *ShellSurface) Destroy() {
+	(*Object)(o).Destroy()
+}
+
+var _ShellSurface_ops = [...]func(Object, ShellSurfaceListener, []byte, []int) error{dispatchShellSurfacePing, dispatchShellSurfaceConfigure, dispatchShellSurfacePopupDone}
+
+func dispatchShellSurface(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _ShellSurface_ops[opcode](obj, l.(ShellSurfaceListener), msg, fd)
+}
+
+var _ShellSurface_fd = [...]int{0, 0, 0}
+
+func numFdShellSurface(opcode uint16) (int, error) {
+	if opcode > uint16(len(_ShellSurface_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _ShellSurface_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the ShellSurface. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *ShellSurface) SetListener(listener ShellSurfaceListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # Edge values for resizing
 //
 // These values are used to indicate which edge of a surface
@@ -1988,8 +1929,6 @@ type ShellSurfaceListener interface {
 // use this information to adapt its behavior, e.g. choose
 // an appropriate cursor image.
 type ShellSurfaceResize uint32
-
-const ShellSurfaceResizeSince int = 0
 
 const (
 	ShellSurfaceResizeNone        ShellSurfaceResize = 0  // No edge
@@ -2003,8 +1942,8 @@ const (
 	ShellSurfaceResizeBottomRight ShellSurfaceResize = 10 // Bottom and right edges
 )
 
-func (x ShellSurfaceResize) String() string {
-	return fmt.Sprintf("ShellSurfaceResize(%x)", uint32(x))
+func (v ShellSurfaceResize) String() string {
+	return fmt.Sprintf("ShellSurfaceResize(%x)", uint32(v))
 }
 
 // # Details of transient behaviour
@@ -2013,14 +1952,12 @@ func (x ShellSurfaceResize) String() string {
 // of transient surfaces. Used in the set_transient request.
 type ShellSurfaceTransient uint32
 
-const ShellSurfaceTransientSince int = 0
-
 const (
 	ShellSurfaceTransientInactive ShellSurfaceTransient = 0x1 // Do not set keyboard focus
 )
 
-func (x ShellSurfaceTransient) String() string {
-	return fmt.Sprintf("ShellSurfaceTransient(%x)", uint32(x))
+func (v ShellSurfaceTransient) String() string {
+	return fmt.Sprintf("ShellSurfaceTransient(%x)", uint32(v))
 }
 
 // # Different method to set the surface fullscreen
@@ -2030,24 +1967,46 @@ func (x ShellSurfaceTransient) String() string {
 // output. The compositor is free to ignore this parameter.
 type ShellSurfaceFullscreenMethod int32
 
-const ShellSurfaceFullscreenMethodSince int = 0
-
 const (
 	ShellSurfaceFullscreenMethodDefault ShellSurfaceFullscreenMethod = 0 // No preference, apply default policy
 	ShellSurfaceFullscreenMethodScale   ShellSurfaceFullscreenMethod = 1 // Scale, preserve the surface's aspect ratio and center on output
 	ShellSurfaceFullscreenMethodDriver  ShellSurfaceFullscreenMethod = 2 // Switch output mode to the smallest mode that can fit the surface, add black borders to compensate size mismatch
 	ShellSurfaceFullscreenMethodFill    ShellSurfaceFullscreenMethod = 3 // No upscaling, center on output and add black borders to compensate size mismatch
 )
-
 const _ShellSurfaceFullscreenMethod_str = "defaultscaledriverfill"
 
 var _ShellSurfaceFullscreenMethod_idx = [...]uint8{0, 7, 12, 18, 22}
 
-func (x ShellSurfaceFullscreenMethod) String() string {
-	if x < 0 || x >= ShellSurfaceFullscreenMethod(len(_ShellSurfaceFullscreenMethod_idx)-1) {
-		return fmt.Sprintf("ShellSurfaceFullscreenMethod(%d)", x)
+func (v ShellSurfaceFullscreenMethod) String() string {
+	if v < 0 || v >= ShellSurfaceFullscreenMethod(len(_ShellSurfaceFullscreenMethod_idx)-1) {
+		return fmt.Sprintf("ShellSurfaceFullscreenMethod(%d)", v)
 	}
-	return _ShellSurfaceFullscreenMethod_str[_ShellSurfaceFullscreenMethod_idx[x]:_ShellSurfaceFullscreenMethod_idx[x+1]]
+	return _ShellSurfaceFullscreenMethod_str[_ShellSurfaceFullscreenMethod_idx[v]:_ShellSurfaceFullscreenMethod_idx[v+1]]
+}
+
+func dispatchShellSurfacePing(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Ping(argSerial)
+	return nil
+}
+
+func dispatchShellSurfaceConfigure(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argEdges := binary.NativeEndian.Uint32(msg[8:12])
+	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	listener.Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
+	return nil
+}
+
+func dispatchShellSurfacePopupDone(obj Object, listener ShellSurfaceListener, msg []byte, fd []int) error {
+	listener.PopupDone()
+	return nil
 }
 
 // # Respond to a ping event
@@ -2089,13 +2048,13 @@ func (_o *ShellSurface) Move(seat Seat, serial uint32) {
 // This request must be used in response to a button press event.
 // The server may ignore resize requests depending on the state of
 // the surface (e.g. fullscreen or maximized).
-func (_o *ShellSurface) Resize(seat Seat, serial uint32, edges uint32) {
+func (_o *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize) {
 	var _b [20]byte
 	var _f [0]int
 
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], serial)
-	binary.NativeEndian.PutUint32(_b[16:20], edges)
+	binary.NativeEndian.PutUint32(_b[16:20], uint32(edges))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|2)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -2124,14 +2083,14 @@ func (_o *ShellSurface) SetToplevel() {
 // parent surface, in surface-local coordinates.
 //
 // The flags argument controls details of the transient behaviour.
-func (_o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags uint32) {
+func (_o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
 	var _b [24]byte
 	var _f [0]int
 
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&parent).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], uint32(x))
 	binary.NativeEndian.PutUint32(_b[16:20], uint32(y))
-	binary.NativeEndian.PutUint32(_b[20:24], flags)
+	binary.NativeEndian.PutUint32(_b[20:24], uint32(flags))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (24<<16)|4)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -2172,11 +2131,11 @@ func (_o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags uin
 // The compositor must reply to this request with a configure event
 // with the dimensions for the output on which the surface will
 // be made fullscreen.
-func (_o *ShellSurface) SetFullscreen(method uint32, framerate uint32, output Output) {
+func (_o *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framerate uint32, output Output) {
 	var _b [20]byte
 	var _f [0]int
 
-	binary.NativeEndian.PutUint32(_b[8:12], method)
+	binary.NativeEndian.PutUint32(_b[8:12], uint32(method))
 	binary.NativeEndian.PutUint32(_b[12:16], framerate)
 	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&output).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
@@ -2205,7 +2164,7 @@ func (_o *ShellSurface) SetFullscreen(method uint32, framerate uint32, output Ou
 // The x and y arguments specify the location of the upper left
 // corner of the surface relative to the upper left corner of the
 // parent surface, in surface-local coordinates.
-func (_o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags uint32) {
+func (_o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
 	var _b [32]byte
 	var _f [0]int
 
@@ -2214,7 +2173,7 @@ func (_o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int
 	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&parent).GetId())
 	binary.NativeEndian.PutUint32(_b[20:24], uint32(x))
 	binary.NativeEndian.PutUint32(_b[24:28], uint32(y))
-	binary.NativeEndian.PutUint32(_b[28:32], flags)
+	binary.NativeEndian.PutUint32(_b[28:32], uint32(flags))
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (32<<16)|6)
 	(*Object)(_o).Enqueue(_b[:], _f[:])
@@ -2347,94 +2306,6 @@ func (_o *ShellSurface) SetClass(class string) {
 // switching is not allowed).
 type Surface Object
 
-// Note: Do not modify this variable.
-var SurfaceInterface = Interface{
-	Dispatch: dispatchSurface,
-	NumFd:    numFdsSurface,
-	ErrorStr: errorStrSurface,
-	Name:     "wl_surface",
-}
-
-// SetListener sets the event listener for the Surface. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Surface) SetListener(listener SurfaceListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchSurface(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(SurfaceListener)
-
-	switch op {
-	case 0:
-		return dispatchSurfaceEnter(obj, listener, msg, fd)
-	case 1:
-		return dispatchSurfaceLeave(obj, listener, msg, fd)
-	case 2:
-		return dispatchSurfacePreferredBufferScale(obj, listener, msg, fd)
-	case 3:
-		return dispatchSurfacePreferredBufferTransform(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsSurface(op uint16) (int, error) {
-	if op >= 4 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchSurfaceEnter(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Enter(Output(argOutput))
-	return nil
-}
-
-func dispatchSurfaceLeave(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Leave(Output(argOutput))
-	return nil
-}
-
-func dispatchSurfacePreferredBufferScale(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
-	listener.PreferredBufferScale(argFactor)
-	return nil
-}
-
-func dispatchSurfacePreferredBufferTransform(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argTransform := binary.NativeEndian.Uint32(msg[8:12])
-	listener.PreferredBufferTransform(OutputTransform(argTransform))
-	return nil
-}
-
-func errorStrSurface(code uint32) string {
-	return SurfaceError(code).String()
-}
-
 type SurfaceListener interface {
 	// # Surface enters an output
 	//
@@ -2488,12 +2359,53 @@ type SurfaceListener interface {
 	PreferredBufferTransform(transform OutputTransform)
 }
 
+// Note: Do not modify this variable.
+var SurfaceInterface = Interface{
+	Dispatch: dispatchSurface,
+	ErrorStr: errorStrSurface,
+	NumFd:    numFdSurface,
+	Name:     "surface",
+}
+
+func errorStrSurface(code uint32) string {
+	return SurfaceError(code).String()
+}
+
+var _Surface_ops = [...]func(Object, SurfaceListener, []byte, []int) error{dispatchSurfaceEnter, dispatchSurfaceLeave, dispatchSurfacePreferredBufferScale, dispatchSurfacePreferredBufferTransform}
+
+func dispatchSurface(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Surface_ops[opcode](obj, l.(SurfaceListener), msg, fd)
+}
+
+var _Surface_fd = [...]int{0, 0, 0, 0}
+
+func numFdSurface(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Surface_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Surface_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Surface. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Surface) SetListener(listener SurfaceListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # wl_surface error values
 //
 // These errors can be emitted in response to wl_surface requests.
 type SurfaceError int32
-
-const SurfaceErrorSince int = 0
 
 const (
 	SurfaceErrorInvalidScale      SurfaceError = 0 // Buffer scale value is invalid
@@ -2502,16 +2414,57 @@ const (
 	SurfaceErrorInvalidOffset     SurfaceError = 3 // Buffer offset is invalid
 	SurfaceErrorDefunctRoleObject SurfaceError = 4 // Surface was destroyed before its role object
 )
-
 const _SurfaceError_str = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_object"
 
 var _SurfaceError_idx = [...]uint8{0, 13, 30, 42, 56, 75}
 
-func (x SurfaceError) String() string {
-	if x < 0 || x >= SurfaceError(len(_SurfaceError_idx)-1) {
-		return fmt.Sprintf("SurfaceError(%d)", x)
+func (v SurfaceError) String() string {
+	if v < 0 || v >= SurfaceError(len(_SurfaceError_idx)-1) {
+		return fmt.Sprintf("SurfaceError(%d)", v)
 	}
-	return _SurfaceError_str[_SurfaceError_idx[x]:_SurfaceError_idx[x+1]]
+	return _SurfaceError_str[_SurfaceError_idx[v]:_SurfaceError_idx[v+1]]
+}
+
+func dispatchSurfaceEnter(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Enter(Output(argOutput))
+	return nil
+}
+
+func dispatchSurfaceLeave(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(Output(argOutput))
+	return nil
+}
+
+func dispatchSurfacePreferredBufferScale(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	listener.PreferredBufferScale(argFactor)
+	return nil
+}
+
+func dispatchSurfacePreferredBufferTransform(obj Object, listener SurfaceListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argTransform := binary.NativeEndian.Uint32(msg[8:12])
+	listener.PreferredBufferTransform(OutputTransform(argTransform))
+	return nil
 }
 
 // # Delete surface
@@ -2821,7 +2774,7 @@ func (_o *Surface) Commit() {
 // If transform is not one of the values from the
 // wl_output.transform enum the invalid_transform protocol error
 // is raised.
-func (_o *Surface) SetBufferTransform(transform int32) {
+func (_o *Surface) SetBufferTransform(transform OutputTransform) {
 	var _b [12]byte
 	var _f [0]int
 
@@ -2946,73 +2899,6 @@ func (_o *Surface) Offset(x int32, y int32) {
 // maintains a keyboard focus and a pointer focus.
 type Seat Object
 
-// Note: Do not modify this variable.
-var SeatInterface = Interface{
-	Dispatch: dispatchSeat,
-	NumFd:    numFdsSeat,
-	ErrorStr: errorStrSeat,
-	Name:     "wl_seat",
-}
-
-// SetListener sets the event listener for the Seat. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Seat) SetListener(listener SeatListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchSeat(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(SeatListener)
-
-	switch op {
-	case 0:
-		return dispatchSeatCapabilities(obj, listener, msg, fd)
-	case 1:
-		return dispatchSeatName(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsSeat(op uint16) (int, error) {
-	if op >= 2 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchSeatCapabilities(obj Object, listener SeatListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argCapabilities := binary.NativeEndian.Uint32(msg[8:12])
-	listener.Capabilities(SeatCapability(argCapabilities))
-	return nil
-}
-
-func dispatchSeatName(obj Object, listener SeatListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argName_l == 0 {
-		return ErrZeroLength
-	}
-	argName_lr := (argName_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argName_lr {
-		return ErrShortMessage
-	}
-	argName := string(msg[n+4 : n+3+argName_lr])
-	n += 4 + argName_lr
-	listener.Name(argName)
-	return nil
-}
-
-func errorStrSeat(code uint32) string {
-	return SeatError(code).String()
-}
-
 type SeatListener interface {
 	// # Seat capabilities changed
 	//
@@ -3063,13 +2949,54 @@ type SeatListener interface {
 	Name(name string)
 }
 
+// Note: Do not modify this variable.
+var SeatInterface = Interface{
+	Dispatch: dispatchSeat,
+	ErrorStr: errorStrSeat,
+	NumFd:    numFdSeat,
+	Name:     "seat",
+}
+
+func errorStrSeat(code uint32) string {
+	return SeatError(code).String()
+}
+
+var _Seat_ops = [...]func(Object, SeatListener, []byte, []int) error{dispatchSeatCapabilities, dispatchSeatName}
+
+func dispatchSeat(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Seat_ops[opcode](obj, l.(SeatListener), msg, fd)
+}
+
+var _Seat_fd = [...]int{0, 0}
+
+func numFdSeat(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Seat_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Seat_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Seat. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Seat) SetListener(listener SeatListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # Seat capability bitmask
 //
 // This is a bitmask of capabilities this seat has; if a member is
 // set, then it is present on the seat.
 type SeatCapability uint32
-
-const SeatCapabilitySince int = 0
 
 const (
 	SeatCapabilityPointer  SeatCapability = 1 // The seat has pointer devices
@@ -3077,8 +3004,8 @@ const (
 	SeatCapabilityTouch    SeatCapability = 4 // The seat has touch devices
 )
 
-func (x SeatCapability) String() string {
-	return fmt.Sprintf("SeatCapability(%x)", uint32(x))
+func (v SeatCapability) String() string {
+	return fmt.Sprintf("SeatCapability(%x)", uint32(v))
 }
 
 // # wl_seat error values
@@ -3086,21 +3013,43 @@ func (x SeatCapability) String() string {
 // These errors can be emitted in response to wl_seat requests.
 type SeatError int32
 
-const SeatErrorSince int = 0
-
 const (
 	SeatErrorMissingCapability SeatError = 0 // get_pointer, get_keyboard or get_touch called on seat without the matching capability
 )
-
 const _SeatError_str = "missing_capability"
 
 var _SeatError_idx = [...]uint8{0, 18}
 
-func (x SeatError) String() string {
-	if x < 0 || x >= SeatError(len(_SeatError_idx)-1) {
-		return fmt.Sprintf("SeatError(%d)", x)
+func (v SeatError) String() string {
+	if v < 0 || v >= SeatError(len(_SeatError_idx)-1) {
+		return fmt.Sprintf("SeatError(%d)", v)
 	}
-	return _SeatError_str[_SeatError_idx[x]:_SeatError_idx[x+1]]
+	return _SeatError_str[_SeatError_idx[v]:_SeatError_idx[v+1]]
+}
+
+func dispatchSeatCapabilities(obj Object, listener SeatListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argCapabilities := binary.NativeEndian.Uint32(msg[8:12])
+	listener.Capabilities(SeatCapability(argCapabilities))
+	return nil
+}
+
+func dispatchSeatName(obj Object, listener SeatListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argName_l == 0 {
+		return ErrZeroLength
+	}
+	argName_lr := (argName_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argName_lr {
+		return ErrShortMessage
+	}
+	argName := string(msg[n+4 : n+3+argName_lr])
+	n += 4 + argName_lr
+	listener.Name(argName)
+	return nil
 }
 
 // # Return pointer object
@@ -3197,182 +3146,6 @@ func (_o *Seat) Release() {
 // and button and axis events for button presses, button releases
 // and scrolling.
 type Pointer Object
-
-// Note: Do not modify this variable.
-var PointerInterface = Interface{
-	Dispatch: dispatchPointer,
-	NumFd:    numFdsPointer,
-	ErrorStr: errorStrPointer,
-	Name:     "wl_pointer",
-}
-
-// SetListener sets the event listener for the Pointer. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Pointer) SetListener(listener PointerListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchPointer(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(PointerListener)
-
-	switch op {
-	case 0:
-		return dispatchPointerEnter(obj, listener, msg, fd)
-	case 1:
-		return dispatchPointerLeave(obj, listener, msg, fd)
-	case 2:
-		return dispatchPointerMotion(obj, listener, msg, fd)
-	case 3:
-		return dispatchPointerButton(obj, listener, msg, fd)
-	case 4:
-		return dispatchPointerAxis(obj, listener, msg, fd)
-	case 5:
-		return dispatchPointerFrame(obj, listener, msg, fd)
-	case 6:
-		return dispatchPointerAxisSource(obj, listener, msg, fd)
-	case 7:
-		return dispatchPointerAxisStop(obj, listener, msg, fd)
-	case 8:
-		return dispatchPointerAxisDiscrete(obj, listener, msg, fd)
-	case 9:
-		return dispatchPointerAxisValue120(obj, listener, msg, fd)
-	case 10:
-		return dispatchPointerAxisRelativeDirection(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsPointer(op uint16) (int, error) {
-	if op >= 11 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchPointerEnter(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 24 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
-	listener.Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
-	return nil
-}
-
-func dispatchPointerLeave(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Leave(argSerial, Surface(argSurface))
-	return nil
-}
-
-func dispatchPointerMotion(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argTime := binary.NativeEndian.Uint32(msg[8:12])
-	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
-	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	listener.Motion(argTime, argSurfaceX, argSurfaceY)
-	return nil
-}
-
-func dispatchPointerButton(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 24 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argTime := binary.NativeEndian.Uint32(msg[12:16])
-	argButton := binary.NativeEndian.Uint32(msg[16:20])
-	argState := binary.NativeEndian.Uint32(msg[20:24])
-	listener.Button(argSerial, argTime, argButton, PointerButtonState(argState))
-	return nil
-}
-
-func dispatchPointerAxis(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argTime := binary.NativeEndian.Uint32(msg[8:12])
-	argAxis := binary.NativeEndian.Uint32(msg[12:16])
-	argValue := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	listener.Axis(argTime, PointerAxis(argAxis), argValue)
-	return nil
-}
-
-func dispatchPointerFrame(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	listener.Frame()
-	return nil
-}
-
-func dispatchPointerAxisSource(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argAxisSource := binary.NativeEndian.Uint32(msg[8:12])
-	listener.AxisSource(PointerAxisSource(argAxisSource))
-	return nil
-}
-
-func dispatchPointerAxisStop(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argTime := binary.NativeEndian.Uint32(msg[8:12])
-	argAxis := binary.NativeEndian.Uint32(msg[12:16])
-	listener.AxisStop(argTime, PointerAxis(argAxis))
-	return nil
-}
-
-func dispatchPointerAxisDiscrete(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argAxis := binary.NativeEndian.Uint32(msg[8:12])
-	argDiscrete := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	listener.AxisDiscrete(PointerAxis(argAxis), argDiscrete)
-	return nil
-}
-
-func dispatchPointerAxisValue120(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argAxis := binary.NativeEndian.Uint32(msg[8:12])
-	argValue120 := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	listener.AxisValue120(PointerAxis(argAxis), argValue120)
-	return nil
-}
-
-func dispatchPointerAxisRelativeDirection(obj Object, listener PointerListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argAxis := binary.NativeEndian.Uint32(msg[8:12])
-	argDirection := binary.NativeEndian.Uint32(msg[12:16])
-	listener.AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
-	return nil
-}
-
-func errorStrPointer(code uint32) string {
-	return PointerError(code).String()
-}
 
 type PointerListener interface {
 	// # Enter event
@@ -3625,23 +3398,63 @@ type PointerListener interface {
 	AxisRelativeDirection(axis PointerAxis, direction PointerAxisRelativeDirection)
 }
 
-type PointerError int32
+// Note: Do not modify this variable.
+var PointerInterface = Interface{
+	Dispatch: dispatchPointer,
+	ErrorStr: errorStrPointer,
+	NumFd:    numFdPointer,
+	Name:     "pointer",
+}
 
-const PointerErrorSince int = 0
+func errorStrPointer(code uint32) string {
+	return PointerError(code).String()
+}
+
+var _Pointer_ops = [...]func(Object, PointerListener, []byte, []int) error{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection}
+
+func dispatchPointer(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Pointer_ops[opcode](obj, l.(PointerListener), msg, fd)
+}
+
+var _Pointer_fd = [...]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+
+func numFdPointer(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Pointer_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Pointer_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Pointer. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Pointer) SetListener(listener PointerListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+type PointerError int32
 
 const (
 	PointerErrorRole PointerError = 0 // Given wl_surface has another role
 )
-
 const _PointerError_str = "role"
 
 var _PointerError_idx = [...]uint8{0, 4}
 
-func (x PointerError) String() string {
-	if x < 0 || x >= PointerError(len(_PointerError_idx)-1) {
-		return fmt.Sprintf("PointerError(%d)", x)
+func (v PointerError) String() string {
+	if v < 0 || v >= PointerError(len(_PointerError_idx)-1) {
+		return fmt.Sprintf("PointerError(%d)", v)
 	}
-	return _PointerError_str[_PointerError_idx[x]:_PointerError_idx[x+1]]
+	return _PointerError_str[_PointerError_idx[v]:_PointerError_idx[v+1]]
 }
 
 // # Physical button state
@@ -3650,22 +3463,19 @@ func (x PointerError) String() string {
 // event.
 type PointerButtonState int32
 
-const PointerButtonStateSince int = 0
-
 const (
 	PointerButtonStateReleased PointerButtonState = 0 // The button is not pressed
 	PointerButtonStatePressed  PointerButtonState = 1 // The button is pressed
 )
-
 const _PointerButtonState_str = "releasedpressed"
 
 var _PointerButtonState_idx = [...]uint8{0, 8, 15}
 
-func (x PointerButtonState) String() string {
-	if x < 0 || x >= PointerButtonState(len(_PointerButtonState_idx)-1) {
-		return fmt.Sprintf("PointerButtonState(%d)", x)
+func (v PointerButtonState) String() string {
+	if v < 0 || v >= PointerButtonState(len(_PointerButtonState_idx)-1) {
+		return fmt.Sprintf("PointerButtonState(%d)", v)
 	}
-	return _PointerButtonState_str[_PointerButtonState_idx[x]:_PointerButtonState_idx[x+1]]
+	return _PointerButtonState_str[_PointerButtonState_idx[v]:_PointerButtonState_idx[v+1]]
 }
 
 // # Axis types
@@ -3673,22 +3483,19 @@ func (x PointerButtonState) String() string {
 // Describes the axis types of scroll events.
 type PointerAxis int32
 
-const PointerAxisSince int = 0
-
 const (
 	PointerAxisVerticalScroll   PointerAxis = 0 // Vertical axis
 	PointerAxisHorizontalScroll PointerAxis = 1 // Horizontal axis
 )
-
 const _PointerAxis_str = "vertical_scrollhorizontal_scroll"
 
 var _PointerAxis_idx = [...]uint8{0, 15, 32}
 
-func (x PointerAxis) String() string {
-	if x < 0 || x >= PointerAxis(len(_PointerAxis_idx)-1) {
-		return fmt.Sprintf("PointerAxis(%d)", x)
+func (v PointerAxis) String() string {
+	if v < 0 || v >= PointerAxis(len(_PointerAxis_idx)-1) {
+		return fmt.Sprintf("PointerAxis(%d)", v)
 	}
-	return _PointerAxis_str[_PointerAxis_idx[x]:_PointerAxis_idx[x+1]]
+	return _PointerAxis_str[_PointerAxis_idx[v]:_PointerAxis_idx[v+1]]
 }
 
 // # Axis source types
@@ -3711,25 +3518,21 @@ func (x PointerAxis) String() string {
 // (usually sideways) tilt of the wheel.
 type PointerAxisSource int32
 
-const PointerAxisSourceSince int = 0
-
 const (
-	PointerAxisSourceWheel          PointerAxisSource = 0 // A physical wheel rotation
-	PointerAxisSourceFinger         PointerAxisSource = 1 // Finger on a touch surface
-	PointerAxisSourceContinuous     PointerAxisSource = 2 // Continuous coordinate space
-	PointerAxisSourceWheelTilt      PointerAxisSource = 3 // A physical wheel tilt
-	PointerAxisSourceWheelTiltSince int               = 6
+	PointerAxisSourceWheel      PointerAxisSource = 0 // A physical wheel rotation
+	PointerAxisSourceFinger     PointerAxisSource = 1 // Finger on a touch surface
+	PointerAxisSourceContinuous PointerAxisSource = 2 // Continuous coordinate space
+	PointerAxisSourceWheelTilt  PointerAxisSource = 3 // A physical wheel tilt
 )
-
 const _PointerAxisSource_str = "wheelfingercontinuouswheel_tilt"
 
 var _PointerAxisSource_idx = [...]uint8{0, 5, 11, 21, 31}
 
-func (x PointerAxisSource) String() string {
-	if x < 0 || x >= PointerAxisSource(len(_PointerAxisSource_idx)-1) {
-		return fmt.Sprintf("PointerAxisSource(%d)", x)
+func (v PointerAxisSource) String() string {
+	if v < 0 || v >= PointerAxisSource(len(_PointerAxisSource_idx)-1) {
+		return fmt.Sprintf("PointerAxisSource(%d)", v)
 	}
-	return _PointerAxisSource_str[_PointerAxisSource_idx[x]:_PointerAxisSource_idx[x+1]]
+	return _PointerAxisSource_str[_PointerAxisSource_idx[v]:_PointerAxisSource_idx[v+1]]
 }
 
 // # Axis relative direction
@@ -3738,22 +3541,135 @@ func (x PointerAxisSource) String() string {
 // wl_pointer.axis event, relative to the wl_pointer.axis direction.
 type PointerAxisRelativeDirection int32
 
-const PointerAxisRelativeDirectionSince int = 0
-
 const (
 	PointerAxisRelativeDirectionIdentical PointerAxisRelativeDirection = 0 // Physical motion matches axis direction
 	PointerAxisRelativeDirectionInverted  PointerAxisRelativeDirection = 1 // Physical motion is the inverse of the axis direction
 )
-
 const _PointerAxisRelativeDirection_str = "identicalinverted"
 
 var _PointerAxisRelativeDirection_idx = [...]uint8{0, 9, 17}
 
-func (x PointerAxisRelativeDirection) String() string {
-	if x < 0 || x >= PointerAxisRelativeDirection(len(_PointerAxisRelativeDirection_idx)-1) {
-		return fmt.Sprintf("PointerAxisRelativeDirection(%d)", x)
+func (v PointerAxisRelativeDirection) String() string {
+	if v < 0 || v >= PointerAxisRelativeDirection(len(_PointerAxisRelativeDirection_idx)-1) {
+		return fmt.Sprintf("PointerAxisRelativeDirection(%d)", v)
 	}
-	return _PointerAxisRelativeDirection_str[_PointerAxisRelativeDirection_idx[x]:_PointerAxisRelativeDirection_idx[x+1]]
+	return _PointerAxisRelativeDirection_str[_PointerAxisRelativeDirection_idx[v]:_PointerAxisRelativeDirection_idx[v+1]]
+}
+
+func dispatchPointerEnter(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	listener.Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
+	return nil
+}
+
+func dispatchPointerLeave(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(argSerial, Surface(argSurface))
+	return nil
+}
+
+func dispatchPointerMotion(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argSurfaceX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argSurfaceY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Motion(argTime, argSurfaceX, argSurfaceY)
+	return nil
+}
+
+func dispatchPointerButton(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argButton := binary.NativeEndian.Uint32(msg[16:20])
+	argState := binary.NativeEndian.Uint32(msg[20:24])
+	listener.Button(argSerial, argTime, argButton, PointerButtonState(argState))
+	return nil
+}
+
+func dispatchPointerAxis(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argAxis := binary.NativeEndian.Uint32(msg[12:16])
+	argValue := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Axis(argTime, PointerAxis(argAxis), argValue)
+	return nil
+}
+
+func dispatchPointerFrame(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	listener.Frame()
+	return nil
+}
+
+func dispatchPointerAxisSource(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argAxisSource := binary.NativeEndian.Uint32(msg[8:12])
+	listener.AxisSource(PointerAxisSource(argAxisSource))
+	return nil
+}
+
+func dispatchPointerAxisStop(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argAxis := binary.NativeEndian.Uint32(msg[12:16])
+	listener.AxisStop(argTime, PointerAxis(argAxis))
+	return nil
+}
+
+func dispatchPointerAxisDiscrete(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argDiscrete := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.AxisDiscrete(PointerAxis(argAxis), argDiscrete)
+	return nil
+}
+
+func dispatchPointerAxisValue120(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argValue120 := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.AxisValue120(PointerAxis(argAxis), argValue120)
+	return nil
+}
+
+func dispatchPointerAxisRelativeDirection(obj Object, listener PointerListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argAxis := binary.NativeEndian.Uint32(msg[8:12])
+	argDirection := binary.NativeEndian.Uint32(msg[12:16])
+	listener.AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
+	return nil
 }
 
 // # Set the pointer surface
@@ -3836,149 +3752,6 @@ func (_o *Pointer) Release() {
 // By default, the active surface is null, the keys currently logically down
 // are empty, the active modifiers and the active group are 0.
 type Keyboard Object
-
-// Note: Do not modify this variable.
-var KeyboardInterface = Interface{
-	Dispatch: dispatchKeyboard,
-	NumFd:    numFdsKeyboard,
-	ErrorStr: errorStrKeyboard,
-	Name:     "wl_keyboard",
-}
-
-// SetListener sets the event listener for the Keyboard. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Keyboard) SetListener(listener KeyboardListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-var _Keyboard_fd = [...]int{1, 0, 0, 0, 0, 0}
-
-func dispatchKeyboard(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	listener := listenerAny.(KeyboardListener)
-
-	switch op {
-	case 0:
-		return dispatchKeyboardKeymap(obj, listener, msg, fd)
-	case 1:
-		return dispatchKeyboardEnter(obj, listener, msg, fd)
-	case 2:
-		return dispatchKeyboardLeave(obj, listener, msg, fd)
-	case 3:
-		return dispatchKeyboardKey(obj, listener, msg, fd)
-	case 4:
-		return dispatchKeyboardModifiers(obj, listener, msg, fd)
-	case 5:
-		return dispatchKeyboardRepeatInfo(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsKeyboard(op uint16) (int, error) {
-	if op >= 6 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return _Keyboard_fd[op], nil
-}
-
-func dispatchKeyboardKeymap(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	_ = fd[1]
-	argFormat := binary.NativeEndian.Uint32(msg[8:12])
-	argFd := fd[0]
-	argSize := binary.NativeEndian.Uint32(msg[12:16])
-	listener.Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
-	return nil
-}
-
-func dispatchKeyboardEnter(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[n : n+4])
-	n += 4
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n : n+4]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	n += 4
-	argKeys_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	argKeys_lr := (argKeys_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argKeys_lr {
-		return ErrShortMessage
-	}
-	argKeys := msg[n+4 : n+4+argKeys_lr]
-	n += 4 + argKeys_lr
-	listener.Enter(argSerial, Surface(argSurface), argKeys)
-	return nil
-}
-
-func dispatchKeyboardLeave(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	listener.Leave(argSerial, Surface(argSurface))
-	return nil
-}
-
-func dispatchKeyboardKey(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	if len(msg) < 24 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argTime := binary.NativeEndian.Uint32(msg[12:16])
-	argKey := binary.NativeEndian.Uint32(msg[16:20])
-	argState := binary.NativeEndian.Uint32(msg[20:24])
-	listener.Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
-	return nil
-}
-
-func dispatchKeyboardModifiers(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	if len(msg) < 28 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argModsDepressed := binary.NativeEndian.Uint32(msg[12:16])
-	argModsLatched := binary.NativeEndian.Uint32(msg[16:20])
-	argModsLocked := binary.NativeEndian.Uint32(msg[20:24])
-	argGroup := binary.NativeEndian.Uint32(msg[24:28])
-	listener.Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
-	return nil
-}
-
-func dispatchKeyboardRepeatInfo(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argRate := int32(binary.NativeEndian.Uint32(msg[8:12]))
-	argDelay := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	listener.RepeatInfo(argRate, argDelay)
-	return nil
-}
-
-func errorStrKeyboard(code uint32) string {
-	return fmt.Sprintf("invalid KeyboardError(%d)", code)
-}
 
 type KeyboardListener interface {
 	// # Keyboard mapping
@@ -4075,28 +3848,63 @@ type KeyboardListener interface {
 	RepeatInfo(rate int32, delay int32)
 }
 
+// Note: Do not modify this variable.
+var KeyboardInterface = Interface{
+	Dispatch: dispatchKeyboard,
+	ErrorStr: nil,
+	NumFd:    numFdKeyboard,
+	Name:     "keyboard",
+}
+var _Keyboard_ops = [...]func(Object, KeyboardListener, []byte, []int) error{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo}
+
+func dispatchKeyboard(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Keyboard_ops[opcode](obj, l.(KeyboardListener), msg, fd)
+}
+
+var _Keyboard_fd = [...]int{1, 0, 0, 0, 0, 0}
+
+func numFdKeyboard(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Keyboard_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Keyboard_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Keyboard. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Keyboard) SetListener(listener KeyboardListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # Keyboard mapping format
 //
 // This specifies the format of the keymap provided to the
 // client with the wl_keyboard.keymap event.
 type KeyboardKeymapFormat int32
 
-const KeyboardKeymapFormatSince int = 0
-
 const (
 	KeyboardKeymapFormatNoKeymap KeyboardKeymapFormat = 0 // No keymap; client must understand how to interpret the raw keycode
 	KeyboardKeymapFormatXkbV1    KeyboardKeymapFormat = 1 // Libxkbcommon compatible, null-terminated string; to determine the xkb keycode, clients must add 8 to the key event keycode
 )
-
 const _KeyboardKeymapFormat_str = "no_keymapxkb_v1"
 
 var _KeyboardKeymapFormat_idx = [...]uint8{0, 9, 15}
 
-func (x KeyboardKeymapFormat) String() string {
-	if x < 0 || x >= KeyboardKeymapFormat(len(_KeyboardKeymapFormat_idx)-1) {
-		return fmt.Sprintf("KeyboardKeymapFormat(%d)", x)
+func (v KeyboardKeymapFormat) String() string {
+	if v < 0 || v >= KeyboardKeymapFormat(len(_KeyboardKeymapFormat_idx)-1) {
+		return fmt.Sprintf("KeyboardKeymapFormat(%d)", v)
 	}
-	return _KeyboardKeymapFormat_str[_KeyboardKeymapFormat_idx[x]:_KeyboardKeymapFormat_idx[x+1]]
+	return _KeyboardKeymapFormat_str[_KeyboardKeymapFormat_idx[v]:_KeyboardKeymapFormat_idx[v+1]]
 }
 
 // # Physical key state
@@ -4104,22 +3912,105 @@ func (x KeyboardKeymapFormat) String() string {
 // Describes the physical state of a key that produced the key event.
 type KeyboardKeyState int32
 
-const KeyboardKeyStateSince int = 0
-
 const (
 	KeyboardKeyStateReleased KeyboardKeyState = 0 // Key is not pressed
 	KeyboardKeyStatePressed  KeyboardKeyState = 1 // Key is pressed
 )
-
 const _KeyboardKeyState_str = "releasedpressed"
 
 var _KeyboardKeyState_idx = [...]uint8{0, 8, 15}
 
-func (x KeyboardKeyState) String() string {
-	if x < 0 || x >= KeyboardKeyState(len(_KeyboardKeyState_idx)-1) {
-		return fmt.Sprintf("KeyboardKeyState(%d)", x)
+func (v KeyboardKeyState) String() string {
+	if v < 0 || v >= KeyboardKeyState(len(_KeyboardKeyState_idx)-1) {
+		return fmt.Sprintf("KeyboardKeyState(%d)", v)
 	}
-	return _KeyboardKeyState_str[_KeyboardKeyState_idx[x]:_KeyboardKeyState_idx[x+1]]
+	return _KeyboardKeyState_str[_KeyboardKeyState_idx[v]:_KeyboardKeyState_idx[v+1]]
+}
+
+func dispatchKeyboardKeymap(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	_ = fd[1]
+	argFormat := binary.NativeEndian.Uint32(msg[8:12])
+	argFd := fd[0]
+	argSize := binary.NativeEndian.Uint32(msg[12:16])
+	listener.Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
+	return nil
+}
+
+func dispatchKeyboardEnter(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[n : n+4])
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n : n+4]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	n += 4
+	argKeys_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	argKeys_lr := (argKeys_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argKeys_lr {
+		return ErrShortMessage
+	}
+	argKeys := msg[n+4 : n+4+argKeys_lr]
+	n += 4 + argKeys_lr
+	listener.Enter(argSerial, Surface(argSurface), argKeys)
+	return nil
+}
+
+func dispatchKeyboardLeave(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	listener.Leave(argSerial, Surface(argSurface))
+	return nil
+}
+
+func dispatchKeyboardKey(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argKey := binary.NativeEndian.Uint32(msg[16:20])
+	argState := binary.NativeEndian.Uint32(msg[20:24])
+	listener.Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
+	return nil
+}
+
+func dispatchKeyboardModifiers(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 28 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argModsDepressed := binary.NativeEndian.Uint32(msg[12:16])
+	argModsLatched := binary.NativeEndian.Uint32(msg[16:20])
+	argModsLocked := binary.NativeEndian.Uint32(msg[20:24])
+	argGroup := binary.NativeEndian.Uint32(msg[24:28])
+	listener.Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
+	return nil
+}
+
+func dispatchKeyboardRepeatInfo(obj Object, listener KeyboardListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argRate := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argDelay := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	listener.RepeatInfo(argRate, argDelay)
+	return nil
 }
 
 // Release the keyboard object
@@ -4144,129 +4035,6 @@ func (_o *Keyboard) Release() {
 // and ending with an up event. Events relating to the same
 // contact point can be identified by the ID of the sequence.
 type Touch Object
-
-// Note: Do not modify this variable.
-var TouchInterface = Interface{
-	Dispatch: dispatchTouch,
-	NumFd:    numFdsTouch,
-	ErrorStr: errorStrTouch,
-	Name:     "wl_touch",
-}
-
-// SetListener sets the event listener for the Touch. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Touch) SetListener(listener TouchListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchTouch(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(TouchListener)
-
-	switch op {
-	case 0:
-		return dispatchTouchDown(obj, listener, msg, fd)
-	case 1:
-		return dispatchTouchUp(obj, listener, msg, fd)
-	case 2:
-		return dispatchTouchMotion(obj, listener, msg, fd)
-	case 3:
-		return dispatchTouchFrame(obj, listener, msg, fd)
-	case 4:
-		return dispatchTouchCancel(obj, listener, msg, fd)
-	case 5:
-		return dispatchTouchShape(obj, listener, msg, fd)
-	case 6:
-		return dispatchTouchOrientation(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsTouch(op uint16) (int, error) {
-	if op >= 7 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchTouchDown(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	if len(msg) < 32 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argTime := binary.NativeEndian.Uint32(msg[12:16])
-	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[16:20]))
-	if !ok {
-		return ErrInvalidObject
-	}
-	argId := int32(binary.NativeEndian.Uint32(msg[20:24]))
-	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[24:28]))) / 256.0
-	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[28:32]))) / 256.0
-	listener.Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
-	return nil
-}
-
-func dispatchTouchUp(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argSerial := binary.NativeEndian.Uint32(msg[8:12])
-	argTime := binary.NativeEndian.Uint32(msg[12:16])
-	argId := int32(binary.NativeEndian.Uint32(msg[16:20]))
-	listener.Up(argSerial, argTime, argId)
-	return nil
-}
-
-func dispatchTouchMotion(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	if len(msg) < 24 {
-		return ErrShortMessage
-	}
-	argTime := binary.NativeEndian.Uint32(msg[8:12])
-	argId := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
-	listener.Motion(argTime, argId, argX, argY)
-	return nil
-}
-
-func dispatchTouchFrame(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	listener.Frame()
-	return nil
-}
-
-func dispatchTouchCancel(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	listener.Cancel()
-	return nil
-}
-
-func dispatchTouchShape(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	if len(msg) < 20 {
-		return ErrShortMessage
-	}
-	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
-	argMajor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
-	argMinor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
-	listener.Shape(argId, argMajor, argMinor)
-	return nil
-}
-
-func dispatchTouchOrientation(obj Object, listener TouchListener, msg []byte, fd []int) error {
-	if len(msg) < 16 {
-		return ErrShortMessage
-	}
-	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
-	argOrientation := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
-	listener.Orientation(argId, argOrientation)
-	return nil
-}
-
-func errorStrTouch(code uint32) string {
-	return fmt.Sprintf("invalid TouchError(%d)", code)
-}
 
 type TouchListener interface {
 	// # Touch down event and beginning of a touch sequence
@@ -4370,6 +4138,115 @@ type TouchListener interface {
 	Orientation(id int32, orientation float64)
 }
 
+// Note: Do not modify this variable.
+var TouchInterface = Interface{
+	Dispatch: dispatchTouch,
+	ErrorStr: nil,
+	NumFd:    numFdTouch,
+	Name:     "touch",
+}
+var _Touch_ops = [...]func(Object, TouchListener, []byte, []int) error{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation}
+
+func dispatchTouch(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Touch_ops[opcode](obj, l.(TouchListener), msg, fd)
+}
+
+var _Touch_fd = [...]int{0, 0, 0, 0, 0, 0, 0}
+
+func numFdTouch(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Touch_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Touch_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Touch. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Touch) SetListener(listener TouchListener) {
+	(*Object)(o).SetListener(listener)
+}
+
+func dispatchTouchDown(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 32 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[16:20]))
+	if !ok {
+		return ErrInvalidObject
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[20:24]))
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[24:28]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[28:32]))) / 256.0
+	listener.Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
+	return nil
+}
+
+func dispatchTouchUp(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argSerial := binary.NativeEndian.Uint32(msg[8:12])
+	argTime := binary.NativeEndian.Uint32(msg[12:16])
+	argId := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	listener.Up(argSerial, argTime, argId)
+	return nil
+}
+
+func dispatchTouchMotion(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argTime := binary.NativeEndian.Uint32(msg[8:12])
+	argId := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argX := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	argY := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[20:24]))) / 256.0
+	listener.Motion(argTime, argId, argX, argY)
+	return nil
+}
+
+func dispatchTouchFrame(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	listener.Frame()
+	return nil
+}
+
+func dispatchTouchCancel(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	listener.Cancel()
+	return nil
+}
+
+func dispatchTouchShape(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 20 {
+		return ErrShortMessage
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argMajor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	argMinor := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[16:20]))) / 256.0
+	listener.Shape(argId, argMajor, argMinor)
+	return nil
+}
+
+func dispatchTouchOrientation(obj Object, listener TouchListener, msg []byte, fd []int) error {
+	if len(msg) < 16 {
+		return ErrShortMessage
+	}
+	argId := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	argOrientation := float64(math.Float32frombits(binary.NativeEndian.Uint32(msg[12:16]))) / 256.0
+	listener.Orientation(argId, argOrientation)
+	return nil
+}
+
 // Release the touch object
 func (_o *Touch) Release() {
 	var _b [8]byte
@@ -4390,170 +4267,6 @@ func (_o *Touch) Release() {
 // displays part of the compositor space.  This object is published
 // as global during start up, or when a monitor is hotplugged.
 type Output Object
-
-// Note: Do not modify this variable.
-var OutputInterface = Interface{
-	Dispatch: dispatchOutput,
-	NumFd:    numFdsOutput,
-	ErrorStr: errorStrOutput,
-	Name:     "wl_output",
-}
-
-// SetListener sets the event listener for the Output. Overwriting an
-// existing listener is illegal and will result in a panic.
-func (o *Output) SetListener(listener OutputListener) {
-	obj := (*Object)(o)
-	obj.SetListener(listener)
-}
-
-func dispatchOutput(obj Object, op uint16, msg []byte, fd []int) error {
-	listenerAny := obj.GetListener()
-	if listenerAny == nil {
-		return nil
-	}
-	listener := listenerAny.(OutputListener)
-
-	switch op {
-	case 0:
-		return dispatchOutputGeometry(obj, listener, msg, fd)
-	case 1:
-		return dispatchOutputMode(obj, listener, msg, fd)
-	case 2:
-		return dispatchOutputDone(obj, listener, msg, fd)
-	case 3:
-		return dispatchOutputScale(obj, listener, msg, fd)
-	case 4:
-		return dispatchOutputName(obj, listener, msg, fd)
-	case 5:
-		return dispatchOutputDescription(obj, listener, msg, fd)
-	}
-	return nil
-}
-
-func numFdsOutput(op uint16) (int, error) {
-	if op >= 6 {
-		return 0, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
-	}
-	return 0, nil
-}
-
-func dispatchOutputGeometry(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argX := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argY := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argPhysicalWidth := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argPhysicalHeight := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argSubpixel := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	argMake_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argMake_l == 0 {
-		return ErrZeroLength
-	}
-	argMake_lr := (argMake_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argMake_lr {
-		return ErrShortMessage
-	}
-	argMake := string(msg[n+4 : n+3+argMake_lr])
-	n += 4 + argMake_lr
-	argModel_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argModel_l == 0 {
-		return ErrZeroLength
-	}
-	argModel_lr := (argModel_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argModel_lr {
-		return ErrShortMessage
-	}
-	argModel := string(msg[n+4 : n+3+argModel_lr])
-	n += 4 + argModel_lr
-	if uint32(len(msg)) < n+4 {
-		return ErrShortMessage
-	}
-	argTransform := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
-	n += 4
-	listener.Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
-	return nil
-}
-
-func dispatchOutputMode(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	if len(msg) < 24 {
-		return ErrShortMessage
-	}
-	argFlags := binary.NativeEndian.Uint32(msg[8:12])
-	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
-	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
-	argRefresh := int32(binary.NativeEndian.Uint32(msg[20:24]))
-	listener.Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
-	return nil
-}
-
-func dispatchOutputDone(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	listener.Done()
-	return nil
-}
-
-func dispatchOutputScale(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	if len(msg) < 12 {
-		return ErrShortMessage
-	}
-	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
-	listener.Scale(argFactor)
-	return nil
-}
-
-func dispatchOutputName(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argName_l == 0 {
-		return ErrZeroLength
-	}
-	argName_lr := (argName_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argName_lr {
-		return ErrShortMessage
-	}
-	argName := string(msg[n+4 : n+3+argName_lr])
-	n += 4 + argName_lr
-	listener.Name(argName)
-	return nil
-}
-
-func dispatchOutputDescription(obj Object, listener OutputListener, msg []byte, fd []int) error {
-	n := uint32(8)
-	argDescription_l := binary.NativeEndian.Uint32(msg[n : n+4])
-	if argDescription_l == 0 {
-		return ErrZeroLength
-	}
-	argDescription_lr := (argDescription_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argDescription_lr {
-		return ErrShortMessage
-	}
-	argDescription := string(msg[n+4 : n+3+argDescription_lr])
-	n += 4 + argDescription_lr
-	listener.Description(argDescription)
-	return nil
-}
-
-func errorStrOutput(code uint32) string {
-	return fmt.Sprintf("invalid OutputError(%d)", code)
-}
 
 type OutputListener interface {
 	// # Properties of the output
@@ -4699,13 +4412,49 @@ type OutputListener interface {
 	Description(description string)
 }
 
+// Note: Do not modify this variable.
+var OutputInterface = Interface{
+	Dispatch: dispatchOutput,
+	ErrorStr: nil,
+	NumFd:    numFdOutput,
+	Name:     "output",
+}
+var _Output_ops = [...]func(Object, OutputListener, []byte, []int) error{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription}
+
+func dispatchOutput(obj Object, opcode uint16, msg []byte, fd []int) error {
+	l := obj.GetListener()
+	if l == nil {
+		for _, f := range fd {
+			if err := unix.Close(f); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return _Output_ops[opcode](obj, l.(OutputListener), msg, fd)
+}
+
+var _Output_fd = [...]int{0, 0, 0, 0, 0, 0}
+
+func numFdOutput(opcode uint16) (int, error) {
+	if opcode > uint16(len(_Output_fd)) {
+		return 0, ErrInvalidOpcode
+	}
+	return _Output_fd[opcode], nil
+}
+
+// SetListener sets the event listener for the Output. Overwriting an existing
+// listener is illegal and will result in a panic.
+func (o *Output) SetListener(listener OutputListener) {
+	(*Object)(o).SetListener(listener)
+}
+
 // # Subpixel geometry information
 //
 // This enumeration describes how the physical
 // pixels on an output are laid out.
 type OutputSubpixel int32
-
-const OutputSubpixelSince int = 0
 
 const (
 	OutputSubpixelUnknown       OutputSubpixel = 0 // Unknown geometry
@@ -4715,16 +4464,15 @@ const (
 	OutputSubpixelVerticalRgb   OutputSubpixel = 4 // Vertical RGB
 	OutputSubpixelVerticalBgr   OutputSubpixel = 5 // Vertical BGR
 )
-
 const _OutputSubpixel_str = "unknownnonehorizontal_rgbhorizontal_bgrvertical_rgbvertical_bgr"
 
 var _OutputSubpixel_idx = [...]uint8{0, 7, 11, 25, 39, 51, 63}
 
-func (x OutputSubpixel) String() string {
-	if x < 0 || x >= OutputSubpixel(len(_OutputSubpixel_idx)-1) {
-		return fmt.Sprintf("OutputSubpixel(%d)", x)
+func (v OutputSubpixel) String() string {
+	if v < 0 || v >= OutputSubpixel(len(_OutputSubpixel_idx)-1) {
+		return fmt.Sprintf("OutputSubpixel(%d)", v)
 	}
-	return _OutputSubpixel_str[_OutputSubpixel_idx[x]:_OutputSubpixel_idx[x+1]]
+	return _OutputSubpixel_str[_OutputSubpixel_idx[v]:_OutputSubpixel_idx[v+1]]
 }
 
 // # Transformation applied to buffer contents
@@ -4741,8 +4489,6 @@ func (x OutputSubpixel) String() string {
 // surfaces.
 type OutputTransform int32
 
-const OutputTransformSince int = 0
-
 const (
 	OutputTransformNormal     OutputTransform = 0 // No transform
 	OutputTransform90         OutputTransform = 1 // 90 degrees counter-clockwise
@@ -4753,16 +4499,15 @@ const (
 	OutputTransformFlipped180 OutputTransform = 6 // Flip and rotate 180 degrees counter-clockwise
 	OutputTransformFlipped270 OutputTransform = 7 // Flip and rotate 270 degrees counter-clockwise
 )
-
 const _OutputTransform_str = "normal90180270flippedflipped_90flipped_180flipped_270"
 
 var _OutputTransform_idx = [...]uint8{0, 6, 8, 11, 14, 21, 31, 42, 53}
 
-func (x OutputTransform) String() string {
-	if x < 0 || x >= OutputTransform(len(_OutputTransform_idx)-1) {
-		return fmt.Sprintf("OutputTransform(%d)", x)
+func (v OutputTransform) String() string {
+	if v < 0 || v >= OutputTransform(len(_OutputTransform_idx)-1) {
+		return fmt.Sprintf("OutputTransform(%d)", v)
 	}
-	return _OutputTransform_str[_OutputTransform_idx[x]:_OutputTransform_idx[x+1]]
+	return _OutputTransform_str[_OutputTransform_idx[v]:_OutputTransform_idx[v+1]]
 }
 
 // # Mode information
@@ -4771,15 +4516,127 @@ func (x OutputTransform) String() string {
 // They are used in the flags bitfield of the mode event.
 type OutputMode uint32
 
-const OutputModeSince int = 0
-
 const (
 	OutputModeCurrent   OutputMode = 0x1 // Indicates this is the current mode
 	OutputModePreferred OutputMode = 0x2 // Indicates this is the preferred mode
 )
 
-func (x OutputMode) String() string {
-	return fmt.Sprintf("OutputMode(%x)", uint32(x))
+func (v OutputMode) String() string {
+	return fmt.Sprintf("OutputMode(%x)", uint32(v))
+}
+
+func dispatchOutputGeometry(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argX := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argY := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argPhysicalWidth := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argPhysicalHeight := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argSubpixel := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	argMake_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argMake_l == 0 {
+		return ErrZeroLength
+	}
+	argMake_lr := (argMake_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argMake_lr {
+		return ErrShortMessage
+	}
+	argMake := string(msg[n+4 : n+3+argMake_lr])
+	n += 4 + argMake_lr
+	argModel_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argModel_l == 0 {
+		return ErrZeroLength
+	}
+	argModel_lr := (argModel_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argModel_lr {
+		return ErrShortMessage
+	}
+	argModel := string(msg[n+4 : n+3+argModel_lr])
+	n += 4 + argModel_lr
+	if uint32(len(msg)) < n+4 {
+		return ErrShortMessage
+	}
+	argTransform := int32(binary.NativeEndian.Uint32(msg[n : n+4]))
+	n += 4
+	listener.Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
+	return nil
+}
+
+func dispatchOutputMode(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	if len(msg) < 24 {
+		return ErrShortMessage
+	}
+	argFlags := binary.NativeEndian.Uint32(msg[8:12])
+	argWidth := int32(binary.NativeEndian.Uint32(msg[12:16]))
+	argHeight := int32(binary.NativeEndian.Uint32(msg[16:20]))
+	argRefresh := int32(binary.NativeEndian.Uint32(msg[20:24]))
+	listener.Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
+	return nil
+}
+
+func dispatchOutputDone(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	listener.Done()
+	return nil
+}
+
+func dispatchOutputScale(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	if len(msg) < 12 {
+		return ErrShortMessage
+	}
+	argFactor := int32(binary.NativeEndian.Uint32(msg[8:12]))
+	listener.Scale(argFactor)
+	return nil
+}
+
+func dispatchOutputName(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argName_l == 0 {
+		return ErrZeroLength
+	}
+	argName_lr := (argName_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argName_lr {
+		return ErrShortMessage
+	}
+	argName := string(msg[n+4 : n+3+argName_lr])
+	n += 4 + argName_lr
+	listener.Name(argName)
+	return nil
+}
+
+func dispatchOutputDescription(obj Object, listener OutputListener, msg []byte, fd []int) error {
+	n := uint32(8)
+	argDescription_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	if argDescription_l == 0 {
+		return ErrZeroLength
+	}
+	argDescription_lr := (argDescription_l + 3) & ^uint32(0x3)
+	if uint32(len(msg)) < n+4+argDescription_lr {
+		return ErrShortMessage
+	}
+	argDescription := string(msg[n+4 : n+3+argDescription_lr])
+	n += 4 + argDescription_lr
+	listener.Description(argDescription)
+	return nil
 }
 
 // # Release the output object
@@ -4805,7 +4662,12 @@ func (_o *Output) Release() {
 type Region Object
 
 // Note: Do not modify this variable.
-var RegionInterface = Interface{Name: "region"}
+var RegionInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: nil,
+	NumFd:    nil,
+	Name:     "region",
+}
 
 // # Destroy region
 //
@@ -4876,26 +4738,32 @@ func (_o *Region) Subtract(x int32, y int32, width int32, height int32) {
 type Subcompositor Object
 
 // Note: Do not modify this variable.
-var SubcompositorInterface = Interface{Name: "subcompositor"}
+var SubcompositorInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: errorStrSubcompositor,
+	NumFd:    nil,
+	Name:     "subcompositor",
+}
+
+func errorStrSubcompositor(code uint32) string {
+	return SubcompositorError(code).String()
+}
 
 type SubcompositorError int32
-
-const SubcompositorErrorSince int = 0
 
 const (
 	SubcompositorErrorBadSurface SubcompositorError = 0 // The to-be sub-surface is invalid
 	SubcompositorErrorBadParent  SubcompositorError = 1 // The to-be sub-surface parent is invalid
 )
-
 const _SubcompositorError_str = "bad_surfacebad_parent"
 
 var _SubcompositorError_idx = [...]uint8{0, 11, 21}
 
-func (x SubcompositorError) String() string {
-	if x < 0 || x >= SubcompositorError(len(_SubcompositorError_idx)-1) {
-		return fmt.Sprintf("SubcompositorError(%d)", x)
+func (v SubcompositorError) String() string {
+	if v < 0 || v >= SubcompositorError(len(_SubcompositorError_idx)-1) {
+		return fmt.Sprintf("SubcompositorError(%d)", v)
 	}
-	return _SubcompositorError_str[_SubcompositorError_idx[x]:_SubcompositorError_idx[x+1]]
+	return _SubcompositorError_str[_SubcompositorError_idx[v]:_SubcompositorError_idx[v+1]]
 }
 
 // # Unbind from the subcompositor interface
@@ -5006,25 +4874,31 @@ func (_o *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfa
 type Subsurface Object
 
 // Note: Do not modify this variable.
-var SubsurfaceInterface = Interface{Name: "subsurface"}
+var SubsurfaceInterface = Interface{
+	Dispatch: nil,
+	ErrorStr: errorStrSubsurface,
+	NumFd:    nil,
+	Name:     "subsurface",
+}
+
+func errorStrSubsurface(code uint32) string {
+	return SubsurfaceError(code).String()
+}
 
 type SubsurfaceError int32
-
-const SubsurfaceErrorSince int = 0
 
 const (
 	SubsurfaceErrorBadSurface SubsurfaceError = 0 // wl_surface is not a sibling or the parent
 )
-
 const _SubsurfaceError_str = "bad_surface"
 
 var _SubsurfaceError_idx = [...]uint8{0, 11}
 
-func (x SubsurfaceError) String() string {
-	if x < 0 || x >= SubsurfaceError(len(_SubsurfaceError_idx)-1) {
-		return fmt.Sprintf("SubsurfaceError(%d)", x)
+func (v SubsurfaceError) String() string {
+	if v < 0 || v >= SubsurfaceError(len(_SubsurfaceError_idx)-1) {
+		return fmt.Sprintf("SubsurfaceError(%d)", v)
 	}
-	return _SubsurfaceError_str[_SubsurfaceError_idx[x]:_SubsurfaceError_idx[x+1]]
+	return _SubsurfaceError_str[_SubsurfaceError_idx[v]:_SubsurfaceError_idx[v+1]]
 }
 
 // # Remove sub-surface interface

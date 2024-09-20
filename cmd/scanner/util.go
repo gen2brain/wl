@@ -48,12 +48,20 @@ var keywordFixes = map[string]string{
 
 // argType returns the qualified name of the Go type which represents the given
 // Wayland message argument.
-func argType(ctx *ctx, path path, arg meta.Arg) string {
+func argType(ctx *ctx, path path, iface meta.Interface, arg meta.Arg) string {
 	switch arg.Type {
 	case meta.TypeInt:
-		return "int32"
+		if arg.Enum == "" {
+			return "int32"
+		} else {
+			return ctx.identEnum(path, iface, arg)
+		}
 	case meta.TypeUint:
-		return "uint32"
+		if arg.Enum == "" {
+			return "uint32"
+		} else {
+			return ctx.identEnum(path, iface, arg)
+		}
 	case meta.TypeFixed:
 		return "float64"
 	case meta.TypeString:

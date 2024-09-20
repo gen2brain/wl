@@ -60,7 +60,7 @@ func (m *marshaler) Generate() {
 func (m *marshaler) calculateSignature() {
 	for _, arg := range m.req.Args {
 		argName := camelCase(fixKeyword(arg.Name))
-		argType := argType(m.ctx, m.path.Arg(arg), arg)
+		argType := argType(m.ctx, m.path.Arg(arg), m.iface, arg)
 
 		// A new_id argument will be converted into a return. Multiple returns
 		// are currently unsupported (and libwayland does not support them.)
@@ -296,12 +296,23 @@ func (m *marshaler) writeInt(arg meta.Arg, idxA, idxB string) {
 // writeUint generates code to write the given `unt` argument into a Wayland
 // message buffer.
 func (m *marshaler) writeUint(arg meta.Arg, idxA, idxB string) {
-	m.ctx.Fmt(
-		"binary.NativeEndian.PutUint32(_b[%[1]s:%[2]s], %[3]s)\n",
-		idxA,
-		idxB,
-		camelCase(fixKeyword(arg.Name)),
-	)
+	// If the argument is of an enum type, then it must be explicitly casted to
+	// uint32.
+	if arg.Enum == "" {
+		m.ctx.Fmt(
+			"binary.NativeEndian.PutUint32(_b[%[1]s:%[2]s], %[3]s)\n",
+			idxA,
+			idxB,
+			camelCase(fixKeyword(arg.Name)),
+		)
+	} else {
+		m.ctx.Fmt(
+			"binary.NativeEndian.PutUint32(_b[%[1]s:%[2]s], uint32(%[3]s))\n",
+			idxA,
+			idxB,
+			camelCase(fixKeyword(arg.Name)),
+		)
+	}
 }
 
 // writeFixed generates code to write the given `fixed` argument into a Wayland

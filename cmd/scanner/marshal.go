@@ -33,8 +33,6 @@ const maxMsgSize = 4096
 // As of Go 1.23.0, the Go compiler takes quite a bit of coaxing to eliminate
 // unnecessary bounds checks in the generated code. In particular, slices passed
 // to [binary.NativeEndian.PutUint32] should always be of length 4.
-//
-// TODO: Handle non-nullable arguments.
 func (m *marshaler) Generate() {
 	for _, arg := range m.req.Args {
 		if arg.Type == meta.TypeFd {
@@ -332,6 +330,16 @@ func (m *marshaler) writeFixed(arg meta.Arg, idxA, idxB string) {
 // The generated code assumes that there is a write pointer into the buffer
 // called `n`.
 func (m *marshaler) writeString(arg meta.Arg) {
+	if arg.Nullable {
+		m.ctx.Fmt(
+			`if len(%[1]s) == 0 {
+                binary.NativeEndian.PutUint32(_b[_n:_n+4], 0)
+            } else {
+            `,
+			camelCase(fixKeyword(arg.Name)),
+		)
+	}
+
 	m.ctx.Fmt(
 		"%[1]s_lr := uint32(len(%[1]s) + 4) & ^uint32(0x3)\n",
 		camelCase(fixKeyword(arg.Name)),
@@ -353,11 +361,24 @@ func (m *marshaler) writeString(arg meta.Arg) {
 		"_n += 4 + %[1]s_lr\n",
 		camelCase(fixKeyword(arg.Name)),
 	)
+
+	if arg.Nullable {
+		m.ctx.String("}\n")
+	}
 }
 
 // writeObject generates code to write the given `object` argument into a
 // Wayland message buffer.
 func (m *marshaler) writeObject(arg meta.Arg, idxA, idxB string) {
+	if !arg.Nullable {
+		m.ctx.Fmt(
+			"if (*%[1]s)(&%[2]s).GetId() == 0 { panic(%[3]s) }\n",
+			m.ctx.wlIdent("Object"),
+			camelCase(fixKeyword(arg.Name)),
+			m.ctx.wlIdent("ErrNonNullable"),
+		)
+	}
+
 	m.ctx.Fmt(
 		"binary.NativeEndian.PutUint32(_b[%[1]s:%[2]s], (*%[3]s)(&%[4]s).GetId())\n",
 		idxA,

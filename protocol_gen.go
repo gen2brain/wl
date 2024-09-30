@@ -29,14 +29,13 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
-
-	"golang.org/x/sys/unix"
+	"syscall"
 )
 
 var _ = binary.NativeEndian
 var _ = fmt.Errorf
 var _ = math.Float32frombits
-var _ = unix.Close
+var _ = syscall.Close
 
 // # Global registry object
 //
@@ -106,7 +105,7 @@ func dispatchRegistry(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -233,7 +232,7 @@ func dispatchCallback(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -449,7 +448,7 @@ func dispatchShm(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -744,7 +743,7 @@ func dispatchBuffer(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -873,7 +872,7 @@ func dispatchDataOffer(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -1225,7 +1224,7 @@ func dispatchDataSource(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -1481,7 +1480,7 @@ func dispatchDataDevice(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -1897,7 +1896,7 @@ func dispatchShellSurface(obj Object, opcode uint16, msg []byte, fd []int) error
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -2377,7 +2376,7 @@ func dispatchSurface(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -2967,7 +2966,7 @@ func dispatchSeat(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -3416,7 +3415,7 @@ func dispatchPointer(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -3861,7 +3860,7 @@ func dispatchKeyboard(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -4151,7 +4150,7 @@ func dispatchTouch(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}
@@ -4425,7 +4424,7 @@ func dispatchOutput(obj Object, opcode uint16, msg []byte, fd []int) error {
 	l := obj.GetListener()
 	if l == nil {
 		for _, f := range fd {
-			if err := unix.Close(f); err != nil {
+			if err := syscall.Close(f); err != nil {
 				return err
 			}
 		}

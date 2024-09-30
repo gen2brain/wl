@@ -15,6 +15,7 @@ type registryListener struct {
 // Global implements wl.RegistryListener.
 func (l *registryListener) Global(name uint32, iface string, version uint32) {
 	l.count += 1
+	l.t.Log(iface)
 }
 
 // GlobalRemove implements wl.RegistryListener.

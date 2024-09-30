@@ -20,11 +20,11 @@ var (
 	// an error but will be instead thrown as a panic.
 	ErrLongMessage = errors.New("message too long")
 
+	// ErrNonNullable indicates that a message with a non-nullable argument
+	// contained a null value.
+	ErrNonNullable = errors.New("null in non-nullable arg")
+
 	// ErrShortMessage indicates that a received Wayland message was
 	// unexpectedly truncated, dropping one or more arguments.
 	ErrShortMessage = errors.New("truncated message")
-
-	// ErrZeroLength indicates that a received Wayland message contained a
-	// zero-length string (i.e. an illegal string with no null terminator.)
-	ErrZeroLength = errors.New("zero-length string")
 )

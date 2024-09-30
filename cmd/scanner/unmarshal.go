@@ -27,8 +27,6 @@ type unmarshaler struct {
 // As of Go 1.23.0, the Go compiler takes quite a bit of coaxing to eliminate
 // unnecessary bounds checks in the generated code. In particular, slices passed
 // to [binary.NativeEndian.Uint32] should always be of length 4.
-//
-// TODO: Handle nullable/non-nullable arguments.
 func (u *unmarshaler) Generate() {
 	if len(u.event.Args) == 0 {
 		u.generateEmpty()
@@ -298,24 +296,50 @@ func (u *unmarshaler) getString(arg meta.Arg) {
 		"arg%[1]s_l := binary.NativeEndian.Uint32(msg[n:n+4])\n",
 		pascalCase(arg.Name),
 	)
-	u.ctx.Fmt(
-		"if arg%[1]s_l == 0 { return %[2]s }\n",
-		pascalCase(arg.Name),
-		u.ctx.wlIdent("ErrZeroLength"),
-	)
-	u.ctx.Fmt(
-		"arg%[1]s_lr := (arg%[1]s_l + 3) & ^uint32(0x3)\n",
-		pascalCase(arg.Name),
-	)
-	u.ctx.Fmt(
-		"if uint32(len(msg)) < n + 4 + arg%[1]s_lr { return %[2]s }\n",
-		pascalCase(arg.Name),
-		u.ctx.wlIdent("ErrShortMessage"),
-	)
-	u.ctx.Fmt(
-		"arg%[1]s := string(msg[n+4:n+3+arg%[1]s_lr])\n",
-		pascalCase(arg.Name),
-	)
+
+	if !arg.Nullable {
+		u.ctx.Fmt(
+			"if arg%[1]s_l == 0 { return %[2]s }\n",
+			pascalCase(arg.Name),
+			u.ctx.wlIdent("ErrNonNullable"),
+		)
+		u.ctx.Fmt(
+			"arg%[1]s_lr := (arg%[1]s_l + 3) & ^uint32(0x3)\n",
+			pascalCase(arg.Name),
+		)
+		u.ctx.Fmt(
+			"if uint32(len(msg)) < n + 4 + arg%[1]s_lr { return %[2]s }\n",
+			pascalCase(arg.Name),
+			u.ctx.wlIdent("ErrShortMessage"),
+		)
+		u.ctx.Fmt(
+			"arg%[1]s := string(msg[n+4:n+3+arg%[1]s_lr])\n",
+			pascalCase(arg.Name),
+		)
+	} else {
+		u.ctx.Fmt(
+			"var arg%[1]s string\nvar arg%[1]s_lr uint32\n",
+			pascalCase(arg.Name),
+		)
+		u.ctx.Fmt(
+			"if arg%[1]s_l == 0 { arg%[1]s = \"\" } else {\n",
+			pascalCase(arg.Name),
+		)
+		u.ctx.Fmt(
+			"arg%[1]s_lr = (arg%[1]s_l + 3) & ^uint32(0x3)\n",
+			pascalCase(arg.Name),
+		)
+		u.ctx.Fmt(
+			"if uint32(len(msg)) < n + 4 + arg%[1]s_lr { return %[2]s }\n",
+			pascalCase(arg.Name),
+			u.ctx.wlIdent("ErrShortMessage"),
+		)
+		u.ctx.Fmt(
+			"arg%[1]s = string(msg[n+4:n+3+arg%[1]s_lr])\n",
+			pascalCase(arg.Name),
+		)
+		u.ctx.String("}\n")
+	}
 }
 
 // getObject generates code to extract the given `object` argument from a
@@ -327,6 +351,14 @@ func (u *unmarshaler) getObject(arg meta.Arg, idxA, idxB string) {
 		idxA,
 		idxB,
 	)
+	if !arg.Nullable {
+		u.ctx.Fmt(
+			"if arg%[1]s == %[2]s { return %[3]s }\n",
+			pascalCase(arg.Name),
+			u.ctx.wlIdent("Null"),
+			u.ctx.wlIdent("ErrNonNullable"),
+		)
+	}
 	u.ctx.Fmt(
 		"if !ok { return %s }\n",
 		u.ctx.wlIdent("ErrInvalidObject"),

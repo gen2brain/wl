@@ -13,7 +13,6 @@ import (
 // TODO: Attempt to transform Wayland identifiers to qualified Go ones.
 // TODO: Use doc comment [links] to reference other Go types.
 // TODO: Only import used packages
-// TODO: Figure out alternative to unix.Close.
 
 var errNewIdNoIface = errors.New("new_id without interface in arg")
 
@@ -133,8 +132,7 @@ func writePackage(ctx *ctx) {
 		"encoding/binary",
 		"fmt",
 		"math",
-		"",
-		"golang.org/x/sys/unix",
+		"syscall",
 	}
 
 	ctx.Fmt("package %s\n\n", ctx.opts.namespace)
@@ -152,5 +150,5 @@ func writePackage(ctx *ctx) {
 	ctx.String("var _ = binary.NativeEndian\n")
 	ctx.String("var _ = fmt.Errorf\n")
 	ctx.String("var _ = math.Float32frombits\n")
-	ctx.String("var _ = unix.Close\n\n")
+	ctx.String("var _ = syscall.Close\n\n")
 }

@@ -150,7 +150,7 @@ func (i *ifaceWriter) writeDispatcher() {
             l := obj.GetListener()
             if l == nil {
                 for _, f := range fd {
-                    if err := unix.Close(f); err != nil {
+                    if err := syscall.Close(f); err != nil {
                         return err
                     }
                 }

@@ -139,7 +139,7 @@ func dispatchRegistryGlobal(obj Object, listener RegistryListener, msg []byte, f
 	n += 4
 	argInterface_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argInterface_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argInterface_lr := (argInterface_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argInterface_lr {
@@ -920,7 +920,7 @@ func dispatchDataOfferOffer(obj Object, listener DataOfferListener, msg []byte, 
 	n := uint32(8)
 	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argMimeType_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argMimeType_lr {
@@ -976,13 +976,17 @@ func (_o *DataOffer) Accept(serial uint32, mimeType string) {
 	}
 	binary.NativeEndian.PutUint32(_b[_n:_n+4], serial)
 	_n += 4
-	mimeType_lr := uint32(len(mimeType)+4) & ^uint32(0x3)
-	if uint32(len(_b)) < _n+4+mimeType_lr {
-		panic(ErrLongMessage)
+	if len(mimeType) == 0 {
+		binary.NativeEndian.PutUint32(_b[_n:_n+4], 0)
+	} else {
+		mimeType_lr := uint32(len(mimeType)+4) & ^uint32(0x3)
+		if uint32(len(_b)) < _n+4+mimeType_lr {
+			panic(ErrLongMessage)
+		}
+		binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(mimeType)+1))
+		copy(_b[_n+4:], mimeType)
+		_n += 4 + mimeType_lr
 	}
-	binary.NativeEndian.PutUint32(_b[_n:_n+4], uint32(len(mimeType)+1))
-	copy(_b[_n+4:], mimeType)
-	_n += 4 + mimeType_lr
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (_n<<16)|0)
 	(*Object)(_o).Enqueue(_b[:_n], _f[:])
@@ -1269,14 +1273,17 @@ func (v DataSourceError) String() string {
 func dispatchDataSourceTarget(obj Object, listener DataSourceListener, msg []byte, fd []int) error {
 	n := uint32(8)
 	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
+	var argMimeType string
+	var argMimeType_lr uint32
 	if argMimeType_l == 0 {
-		return ErrZeroLength
+		argMimeType = ""
+	} else {
+		argMimeType_lr = (argMimeType_l + 3) & ^uint32(0x3)
+		if uint32(len(msg)) < n+4+argMimeType_lr {
+			return ErrShortMessage
+		}
+		argMimeType = string(msg[n+4 : n+3+argMimeType_lr])
 	}
-	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
-	if uint32(len(msg)) < n+4+argMimeType_lr {
-		return ErrShortMessage
-	}
-	argMimeType := string(msg[n+4 : n+3+argMimeType_lr])
 	n += 4 + argMimeType_lr
 	listener.Target(argMimeType)
 	return nil
@@ -1287,7 +1294,7 @@ func dispatchDataSourceSend(obj Object, listener DataSourceListener, msg []byte,
 	n := uint32(8)
 	argMimeType_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argMimeType_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argMimeType_lr := (argMimeType_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argMimeType_lr {
@@ -1537,6 +1544,9 @@ func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, msg []byte
 	}
 	argSerial := binary.NativeEndian.Uint32(msg[8:12])
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -1619,6 +1629,9 @@ func (_o *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface,
 	var _f [0]int
 
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&source).GetId())
+	if (*Object)(&origin).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&origin).GetId())
 	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&icon).GetId())
 	binary.NativeEndian.PutUint32(_b[20:24], serial)
@@ -1752,6 +1765,9 @@ func (_o *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 	id_obj := (*Object)(_o).MakeChild(0, &DataDeviceInterface)
 	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
 	_r := DataDevice(id_obj)
+	if (*Object)(&seat).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&seat).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|1)
@@ -1819,6 +1835,9 @@ func (_o *Shell) GetShellSurface(surface Surface) ShellSurface {
 	id_obj := (*Object)(_o).MakeChild(0, &ShellSurfaceInterface)
 	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
 	_r := ShellSurface(id_obj)
+	if (*Object)(&surface).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&surface).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (16<<16)|0)
@@ -2033,6 +2052,9 @@ func (_o *ShellSurface) Move(seat Seat, serial uint32) {
 	var _b [16]byte
 	var _f [0]int
 
+	if (*Object)(&seat).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], serial)
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
@@ -2051,6 +2073,9 @@ func (_o *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResiz
 	var _b [20]byte
 	var _f [0]int
 
+	if (*Object)(&seat).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], serial)
 	binary.NativeEndian.PutUint32(_b[16:20], uint32(edges))
@@ -2086,6 +2111,9 @@ func (_o *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags She
 	var _b [24]byte
 	var _f [0]int
 
+	if (*Object)(&parent).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&parent).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], uint32(x))
 	binary.NativeEndian.PutUint32(_b[16:20], uint32(y))
@@ -2167,8 +2195,14 @@ func (_o *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int
 	var _b [32]byte
 	var _f [0]int
 
+	if (*Object)(&seat).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&seat).GetId())
 	binary.NativeEndian.PutUint32(_b[12:16], serial)
+	if (*Object)(&parent).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&parent).GetId())
 	binary.NativeEndian.PutUint32(_b[20:24], uint32(x))
 	binary.NativeEndian.PutUint32(_b[24:28], uint32(y))
@@ -2429,6 +2463,9 @@ func dispatchSurfaceEnter(obj Object, listener SurfaceListener, msg []byte, fd [
 		return ErrShortMessage
 	}
 	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if argOutput == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -2441,6 +2478,9 @@ func dispatchSurfaceLeave(obj Object, listener SurfaceListener, msg []byte, fd [
 		return ErrShortMessage
 	}
 	argOutput, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[8:12]))
+	if argOutput == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -3039,7 +3079,7 @@ func dispatchSeatName(obj Object, listener SeatListener, msg []byte, fd []int) e
 	n := uint32(8)
 	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argName_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argName_lr := (argName_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argName_lr {
@@ -3561,6 +3601,9 @@ func dispatchPointerEnter(obj Object, listener PointerListener, msg []byte, fd [
 	}
 	argSerial := binary.NativeEndian.Uint32(msg[8:12])
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -3576,6 +3619,9 @@ func dispatchPointerLeave(obj Object, listener PointerListener, msg []byte, fd [
 	}
 	argSerial := binary.NativeEndian.Uint32(msg[8:12])
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -3949,6 +3995,9 @@ func dispatchKeyboardEnter(obj Object, listener KeyboardListener, msg []byte, fd
 		return ErrShortMessage
 	}
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n : n+4]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -3970,6 +4019,9 @@ func dispatchKeyboardLeave(obj Object, listener KeyboardListener, msg []byte, fd
 	}
 	argSerial := binary.NativeEndian.Uint32(msg[8:12])
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[12:16]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -4182,6 +4234,9 @@ func dispatchTouchDown(obj Object, listener TouchListener, msg []byte, fd []int)
 	argSerial := binary.NativeEndian.Uint32(msg[8:12])
 	argTime := binary.NativeEndian.Uint32(msg[12:16])
 	argSurface, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[16:20]))
+	if argSurface == Null {
+		return ErrNonNullable
+	}
 	if !ok {
 		return ErrInvalidObject
 	}
@@ -4553,7 +4608,7 @@ func dispatchOutputGeometry(obj Object, listener OutputListener, msg []byte, fd 
 	n += 4
 	argMake_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argMake_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argMake_lr := (argMake_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argMake_lr {
@@ -4563,7 +4618,7 @@ func dispatchOutputGeometry(obj Object, listener OutputListener, msg []byte, fd 
 	n += 4 + argMake_lr
 	argModel_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argModel_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argModel_lr := (argModel_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argModel_lr {
@@ -4610,7 +4665,7 @@ func dispatchOutputName(obj Object, listener OutputListener, msg []byte, fd []in
 	n := uint32(8)
 	argName_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argName_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argName_lr := (argName_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argName_lr {
@@ -4626,7 +4681,7 @@ func dispatchOutputDescription(obj Object, listener OutputListener, msg []byte, 
 	n := uint32(8)
 	argDescription_l := binary.NativeEndian.Uint32(msg[n : n+4])
 	if argDescription_l == 0 {
-		return ErrZeroLength
+		return ErrNonNullable
 	}
 	argDescription_lr := (argDescription_l + 3) & ^uint32(0x3)
 	if uint32(len(msg)) < n+4+argDescription_lr {
@@ -4808,7 +4863,13 @@ func (_o *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfa
 	id_obj := (*Object)(_o).MakeChild(0, &SubsurfaceInterface)
 	binary.NativeEndian.PutUint32(_b[8:12], id_obj.GetId())
 	_r := Subsurface(id_obj)
+	if (*Object)(&surface).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[12:16], (*Object)(&surface).GetId())
+	if (*Object)(&parent).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[16:20], (*Object)(&parent).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (20<<16)|1)
@@ -4962,6 +5023,9 @@ func (_o *Subsurface) PlaceAbove(sibling Surface) {
 	var _b [12]byte
 	var _f [0]int
 
+	if (*Object)(&sibling).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&sibling).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|2)
@@ -4976,6 +5040,9 @@ func (_o *Subsurface) PlaceBelow(sibling Surface) {
 	var _b [12]byte
 	var _f [0]int
 
+	if (*Object)(&sibling).GetId() == 0 {
+		panic(ErrNonNullable)
+	}
 	binary.NativeEndian.PutUint32(_b[8:12], (*Object)(&sibling).GetId())
 	binary.NativeEndian.PutUint32(_b[0:4], (*Object)(_o).GetId())
 	binary.NativeEndian.PutUint32(_b[4:8], (12<<16)|3)

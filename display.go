@@ -1,7 +1,6 @@
 package wl
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -328,7 +327,7 @@ func (d *Display) dispatch() (int, error) {
 		}
 
 		// Dispatch the event.
-		if err := obj.iface.Dispatch(obj, op, data, fds); err != nil {
+		if err := obj.iface.Dispatch(obj, op, newMessageFrom(data, fds)); err != nil {
 			return n, fmt.Errorf("interface dispatch: %w", err)
 		}
 		n += 1
@@ -404,9 +403,9 @@ func (d *Display) read() {
 }
 
 // write places the given Wayland message into the Display's write queue.
-func (d *Display) write(msg []byte, fd []int) {
-	d.wq.Write(msg)
-	d.wq.WriteFd(fd)
+func (d *Display) write(m Message) {
+	d.wq.Write(m.buf[:m.bufPtr])
+	d.wq.WriteFd(m.fd)
 }
 
 // handleDeleteId handles delete_id events for the global display object.
@@ -444,47 +443,30 @@ func (l *roundtripListener) Done(data uint32) {
 // Note: Do not modify this variable.
 var DisplayInterface = Interface{
 	Dispatch: dispatchDisplay,
-	NumFd:    numFdsDisplay,
 	ErrorStr: errorStrDisplay,
+	NumFd:    numFdDisplay,
 	Name:     "wl_display",
-}
-
-func dispatchDisplay(obj Object, op uint16, msg []byte, fd []int) error {
-	dpy := obj.listener.(*Display)
-
-	switch op {
-	case 0:
-		n := 8
-		objectId, ok := obj.GetDisplay().GetObject(binary.NativeEndian.Uint32(msg[n:]))
-		if !ok {
-			return errors.New("object arg does not exist")
-		}
-		n += 4
-		code := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		message_Len := binary.NativeEndian.Uint32(msg[n:])
-		message_LenRound := (message_Len + 3) & ^uint32(0x3)
-		message := string(msg[n+4 : n+3+int(message_Len)])
-		n += 4 + int(message_LenRound)
-		return dpy.handleError(objectId, code, message)
-	case 1:
-		n := 8
-		id := binary.NativeEndian.Uint32(msg[n:])
-		n += 4
-		return dpy.handleDeleteId(id)
-	}
-	return nil
-}
-
-func numFdsDisplay(op uint16) (int, error) {
-	if op >= 2 {
-		return 0, fmt.Errorf("invalid opcode %d", op)
-	}
-	return 0, nil
 }
 
 func errorStrDisplay(code uint32) string {
 	return DisplayError(code).String()
+}
+
+func dispatchDisplay(obj Object, opcode uint16, m Message) error {
+	switch opcode {
+	case 0:
+		return dispatchDisplayError(obj.listener.(*Display), m)
+	case 1:
+		return dispatchDisplayDeleteId(obj.listener.(*Display), m)
+	}
+	panic("invalid opcode")
+}
+
+func numFdDisplay(opcode uint16) (int, error) {
+	if opcode > 1 {
+		return 0, ErrInvalidOpcode
+	}
+	return 0, nil
 }
 
 // # Global error values
@@ -493,24 +475,45 @@ func errorStrDisplay(code uint32) string {
 // server request.
 type DisplayError int32
 
-const DisplayErrorSince int = 0
-
 const (
 	DisplayErrorInvalidObject  DisplayError = 0 // Server couldn't find object
 	DisplayErrorInvalidMethod  DisplayError = 1 // Method doesn't exist on the specified interface or malformed request
 	DisplayErrorNoMemory       DisplayError = 2 // Server is out of memory
 	DisplayErrorImplementation DisplayError = 3 // Implementation error in compositor
 )
-
 const _DisplayError_str = "invalid_objectinvalid_methodno_memoryimplementation"
 
 var _DisplayError_idx = [...]uint8{0, 14, 28, 37, 51}
 
-func (x DisplayError) String() string {
-	if x < 0 || x >= DisplayError(len(_DisplayError_idx)-1) {
-		return fmt.Sprintf("DisplayError(%d)", x)
+func (v DisplayError) String() string {
+	if v < 0 || v >= DisplayError(len(_DisplayError_idx)-1) {
+		return fmt.Sprintf("DisplayError(%d)", v)
 	}
-	return _DisplayError_str[_DisplayError_idx[x]:_DisplayError_idx[x+1]]
+	return _DisplayError_str[_DisplayError_idx[v]:_DisplayError_idx[v+1]]
+}
+
+func dispatchDisplayError(dpy *Display, m Message) error {
+	argObjectId, err := m.ReadObject(dpy, false)
+	if err != nil {
+		return err
+	}
+	argCode, err := m.ReadUint()
+	if err != nil {
+		return err
+	}
+	argMessage, err := m.ReadString(false)
+	if err != nil {
+		return err
+	}
+	return dpy.handleError(argObjectId, argCode, argMessage)
+}
+
+func dispatchDisplayDeleteId(dpy *Display, m Message) error {
+	argId, err := m.ReadUint()
+	if err != nil {
+		return err
+	}
+	return dpy.handleDeleteId(argId)
 }
 
 // # Asynchronous roundtrip
@@ -526,21 +529,12 @@ func (x DisplayError) String() string {
 // attempt to use it after that point.
 //
 // The callback_data passed in the callback is undefined and should be ignored.
-func (o *Display) Sync() Callback {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
-
-	callback_Obj := o.proxy.MakeChild(0, &CallbackInterface)
-	callback_Id := callback_Obj.GetId()
-	callback := (Callback)(callback_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], callback_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 0)
-	binary.NativeEndian.PutUint32(_buf[:], o.proxy.GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	o.proxy.Enqueue(_buf[:n], _fd[:])
-	return callback
+func (O *Display) Sync() Callback {
+	M := NewMessage(0)
+	R := M.WriteNewIdStatic(O.proxy, &CallbackInterface)
+	M.WriteHeader(O.proxy.GetId(), 0)
+	O.proxy.Enqueue(M)
+	return Callback(R)
 }
 
 // # Get global registry object
@@ -554,19 +548,10 @@ func (o *Display) Sync() Callback {
 // client disconnects, not when the client side proxy is destroyed.
 // Therefore, clients should invoke get_registry as infrequently as
 // possible to avoid wasting memory.
-func (o *Display) GetRegistry() Registry {
-	var _buf [4096]byte
-	var _fd [0]int
-	n := 8
-
-	registry_Obj := o.proxy.MakeChild(0, &RegistryInterface)
-	registry_Id := registry_Obj.GetId()
-	registry := (Registry)(registry_Obj)
-	binary.NativeEndian.PutUint32(_buf[n:], registry_Id)
-	n += 4
-	var _hdr = uint32((n << 16) | 1)
-	binary.NativeEndian.PutUint32(_buf[:], o.proxy.GetId())
-	binary.NativeEndian.PutUint32(_buf[4:], _hdr)
-	o.proxy.Enqueue(_buf[:n], _fd[:])
-	return registry
+func (O *Display) GetRegistry() Registry {
+	M := NewMessage(0)
+	R := M.WriteNewIdStatic(O.proxy, &RegistryInterface)
+	M.WriteHeader(O.proxy.GetId(), 1)
+	O.proxy.Enqueue(M)
+	return Registry(R)
 }

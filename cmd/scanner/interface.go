@@ -137,19 +137,20 @@ func (i *ifaceWriter) writeDispatcher() {
 		))
 	}
 	i.ctx.Fmt(
-		"var _%[1]s_ops = [...]func(%[2]s, %[1]sListener, []byte, []int) error{%[3]s}\n\n",
+		"var _%[1]s_ops = [...]func(%[2]s, %[1]sListener, %[3]s) error{%[4]s}\n\n",
 		ifaceName,
 		i.ctx.wlIdent("Object"),
+		i.ctx.wlIdent("Message"),
 		strings.Join(dispatchers, ","),
 	)
 
 	// Write the method. The Display should have already confirmed that the
 	// opcode is valid by asking for the number of file descriptors.
 	i.ctx.Fmt(
-		`func dispatch%[1]s(obj Object, opcode uint16, msg []byte, fd []int) error {
+		`func dispatch%[1]s(obj Object, opcode uint16, m %[2]s) error {
             l := obj.GetListener()
             if l == nil {
-                for _, f := range fd {
+                for _, f := range m.fd {
                     if err := syscall.Close(f); err != nil {
                         return err
                     }
@@ -157,11 +158,12 @@ func (i *ifaceWriter) writeDispatcher() {
                 return nil
             }
 
-            return _%[1]s_ops[opcode](obj, l.(%[1]sListener), msg, fd)
+            return _%[1]s_ops[opcode](obj, l.(%[1]sListener), m)
         }
 
         `,
 		ifaceName,
+		i.ctx.wlIdent("Message"),
 	)
 }
 

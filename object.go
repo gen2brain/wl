@@ -36,7 +36,7 @@ type objmap struct {
 
 // dispatchFunc is the function pointer type used for dispatching events on
 // Wayland protocol objects.
-type dispatchFunc func(Object, uint16, []byte, []int) error
+type dispatchFunc func(Object, uint16, Message) error
 
 // errorStrFunc is the function pointer used to turn an error code for the
 // given protocol interface into a string.
@@ -84,8 +84,8 @@ func (o *Object) Destroy() {
 //
 // Note: Enqueue should only be called by auto-generated code. It is not
 // intended for general use.
-func (o *Object) Enqueue(msg []byte, fd []int) {
-	o.dpy.write(msg, fd)
+func (o *Object) Enqueue(m Message) {
+	o.dpy.write(m)
 }
 
 // GetDisplay returns the Display that this Object belongs to.

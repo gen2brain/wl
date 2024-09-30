@@ -129,9 +129,7 @@ func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
 // well as all of the necessary imports for the generated code.
 func writePackage(ctx *ctx) {
 	var imports = [...]string{
-		"encoding/binary",
 		"fmt",
-		"math",
 		"syscall",
 	}
 
@@ -147,8 +145,6 @@ func writePackage(ctx *ctx) {
 	}
 	ctx.String(")\n\n")
 
-	ctx.String("var _ = binary.NativeEndian\n")
 	ctx.String("var _ = fmt.Errorf\n")
-	ctx.String("var _ = math.Float32frombits\n")
 	ctx.String("var _ = syscall.Close\n\n")
 }

@@ -264,7 +264,7 @@ func (i *ifaceWriter) writeImpl() {
             Dispatch: %[3]s,
             ErrorStr: %[4]s,
             NumFd: %[5]s,
-            Name: "%[6]s",
+            Name: "%[6]s_%[7]s",
         }
         `,
 		ifaceName,
@@ -272,6 +272,7 @@ func (i *ifaceWriter) writeImpl() {
 		dispatch,
 		errorStr,
 		numFd,
+		i.ctx.opts.namespace,
 		i.iface.Name,
 	)
 }

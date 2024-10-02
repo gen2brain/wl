@@ -38,29 +38,6 @@ func (c *ctx) String(str string) {
 	c.buf.WriteString(str)
 }
 
-// ShouldIgnore returns whether or not the given protocol item (interface,
-// request, event, enum) should be ignored.
-func (c *ctx) ShouldIgnore(p path) bool {
-	switch len(p) {
-	case 2: // [protocol, interface]
-		ignore, ok := c.opts.ignores[p[1]]
-		if ok && ignore.ignoreAll {
-			return true
-		}
-		return false
-	case 3: // [protocol, interface, enum|event|request]
-		ignore, ok := c.opts.ignores[p[1]]
-		if !ok {
-			return false
-		}
-
-		_, ok = ignore.idents[p[2]]
-		return ok
-	default:
-		return false
-	}
-}
-
 // Ident returns the qualified identifier for the given item in any Wayland
 // protocol package (e.g. wl, xdg).
 func (c *ctx) Ident(path path, ident string) string {

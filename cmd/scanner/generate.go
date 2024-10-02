@@ -34,7 +34,7 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 	// from each interface's name.
 	for _, iface := range proto.Interfaces {
 		path := path.Interface(iface)
-		if ctx.ShouldIgnore(path) {
+		if ctx.opts.ignores[iface.Name] {
 			continue
 		}
 

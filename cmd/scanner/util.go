@@ -3,13 +3,10 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"os"
 	"slices"
 	"strings"
 	"unicode"
-
-	"github.com/tesselslate/wl/meta"
 )
 
 // keywordFixes contains a list of Go keywords and alternative strings they can
@@ -44,47 +41,6 @@ var keywordFixes = map[string]string{
 	"package":     "pkg",
 	"return":      "ret",
 	"type":        "typ",
-}
-
-// argType returns the qualified name of the Go type which represents the given
-// Wayland message argument.
-func argType(ctx *ctx, path path, iface meta.Interface, arg meta.Arg) string {
-	switch arg.Type {
-	case meta.TypeInt:
-		if arg.Enum == "" {
-			return "int32"
-		} else {
-			return ctx.IdentEnum(path, iface, arg)
-		}
-	case meta.TypeUint:
-		if arg.Enum == "" {
-			return "uint32"
-		} else {
-			return ctx.IdentEnum(path, iface, arg)
-		}
-	case meta.TypeFixed:
-		return "float64"
-	case meta.TypeString:
-		return "string"
-	case meta.TypeObject:
-		if arg.Interface == "" {
-			return ctx.WlIdent("Object")
-		} else {
-			return ctx.Ident(path, arg.Interface)
-		}
-	case meta.TypeNewId:
-		if arg.Interface == "" {
-			return ctx.WlIdent("Object")
-		} else {
-			return ctx.Ident(path, arg.Interface)
-		}
-	case meta.TypeArray:
-		return "[]byte"
-	case meta.TypeFd:
-		return "int"
-	}
-
-	panic("unreachable")
 }
 
 // camelCase converts an identifier from snake_case to camelCase.
@@ -130,9 +86,9 @@ func capitalize(str string) string {
 	}, str)
 }
 
-// die prints the provided error message to the console and exits with code 1.
-func die(msg ...any) {
-	fmt.Println(msg...)
+// fail prints the provided error message to the console and exits with code 1.
+func fail(msg ...any) {
+	fmt.Fprintln(os.Stderr, msg...)
 	os.Exit(1)
 }
 
@@ -211,21 +167,6 @@ func pascalCase(str string) string {
 		}, part)
 	}
 	return strings.Join(parts, "")
-}
-
-// smallestType returns the name of the smallest unsigned integer type which
-// can fit values up to an including `n`.
-func smallestType(n int) string {
-	if n <= math.MaxUint8 {
-		return "uint8"
-	} else if n <= math.MaxUint16 {
-		return "uint16"
-	} else if n <= math.MaxUint32 {
-		return "uint32"
-	} else {
-		// Even uint32 support is probably overkill.
-		panic("n too large")
-	}
 }
 
 // take returns the leading substring of `str` for which `f` returned true.

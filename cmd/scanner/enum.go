@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,22 @@ func (w *enumWriter) Generate() {
 	w.writeType()
 	w.writeEntries()
 	w.writeStringer()
+}
+
+// smallestType returns the name of the smallest unsigned integer type which
+// can fit values up to an including `n`.
+func (w *enumWriter) smallestType(n int) string {
+	if n <= math.MaxUint8 {
+		return "uint8"
+	} else if n <= math.MaxUint16 {
+		return "uint16"
+	} else if n <= math.MaxUint32 {
+		return "uint32"
+	}
+
+	// Even uint32 support is probably overkill for enum strings.
+	fail(w.path, "enum string names too large")
+	panic("unreachable")
 }
 
 // writeEntries writes constants for each of the entries of the given Wayland
@@ -68,7 +85,7 @@ func (w *enumWriter) writeStringer() {
 	for _, entry := range w.enum.Entries {
 		val, err := strconv.ParseInt(entry.Value, 0, 32)
 		if err != nil {
-			die(w.path.Entry(entry), "parse value:", entry.Value)
+			fail(w.path.Entry(entry), "parse value:", entry.Value)
 		}
 
 		found[val] = true
@@ -139,7 +156,7 @@ func (w *enumWriter) writeStringerCont() {
 	w.ctx.Fmt(
 		"var _%s_idx = [...]%s{%s}\n\n",
 		typeName,
-		smallestType(builder.Len()),
+		w.smallestType(builder.Len()),
 		strings.Join(indicesStr, ","),
 	)
 

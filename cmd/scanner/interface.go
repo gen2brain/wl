@@ -96,7 +96,7 @@ func (w *ifaceWriter) writeDestructor() {
 		isDestructor := req.Type == meta.ReqDestructor
 
 		if req.Name == "destroy" && !isDestructor {
-			die(
+			fail(
 				w.path.Request(req),
 				"request named destroy but is not a destructor",
 			)
@@ -205,7 +205,7 @@ func (w *ifaceWriter) writeDispatcherMethod(path path, evt meta.Event) {
 	args := make([]string, 0, len(evt.Args))
 	for _, arg := range evt.Args {
 		argName := camelCase(fixKeyword(arg.Name))
-		argType := argType(w.ctx, path, w.iface, arg)
+		argType := w.ctx.ArgType(path, w.iface, arg)
 
 		args = append(args, fmt.Sprintf("%s %s", argName, argType))
 	}

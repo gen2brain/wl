@@ -38,12 +38,53 @@ func (c *ctx) String(str string) {
 	c.buf.WriteString(str)
 }
 
+// ArgType returns the qualified name of the Go type which represents the given
+// Wayland message argument.
+func (c *ctx) ArgType(path path, iface meta.Interface, arg meta.Arg) string {
+	switch arg.Type {
+	case meta.TypeInt:
+		if arg.Enum == "" {
+			return "int32"
+		} else {
+			return c.IdentEnum(path, iface, arg)
+		}
+	case meta.TypeUint:
+		if arg.Enum == "" {
+			return "uint32"
+		} else {
+			return c.IdentEnum(path, iface, arg)
+		}
+	case meta.TypeFixed:
+		return "float64"
+	case meta.TypeString:
+		return "string"
+	case meta.TypeObject:
+		if arg.Interface == "" {
+			return c.WlIdent("Object")
+		} else {
+			return c.Ident(path, arg.Interface)
+		}
+	case meta.TypeNewId:
+		if arg.Interface == "" {
+			return c.WlIdent("Object")
+		} else {
+			return c.Ident(path, arg.Interface)
+		}
+	case meta.TypeArray:
+		return "[]byte"
+	case meta.TypeFd:
+		return "int"
+	}
+
+	panic("unreachable")
+}
+
 // Ident returns the qualified identifier for the given item in any Wayland
 // protocol package (e.g. wl, xdg).
 func (c *ctx) Ident(path path, ident string) string {
 	namespace, parts, ok := strings.Cut(ident, "_")
 	if !ok {
-		die(path, "identifier without namespace:", ident)
+		fail(path, "identifier without namespace:", ident)
 	}
 
 	if namespace == c.opts.namespace {
@@ -77,7 +118,7 @@ func (c *ctx) IdentEnum(path path, iface meta.Interface, arg meta.Arg) string {
 // a no-op, otherwise, the identifier is prefixed with `wl.`
 func (c *ctx) WlIdent(ident string) string {
 	if c.opts.namespace != "wl" {
-		return "wl" + ident
+		return "wl." + ident
 	} else {
 		return ident
 	}
@@ -122,5 +163,7 @@ func (p path) Request(req meta.Request) path {
 
 // String implements fmt.Stringer.
 func (p path) String() string {
+	// This method should only be called by fmt.Fprintln (see [fail]), so we
+	// want to append a colon to separate the path from whatever follows.
 	return strings.Join(p, ".") + ":"
 }

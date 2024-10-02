@@ -40,7 +40,7 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 
 		name, ok := strings.CutPrefix(iface.Name, ctx.opts.namespace+"_")
 		if !ok {
-			die(path, "interface in wrong namespace")
+			fail(path, "interface in wrong namespace")
 		}
 		iface.Name = name
 

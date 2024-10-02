@@ -41,13 +41,13 @@ func (m *marshaler) Generate() {
 func (m *marshaler) calculateSignature() {
 	for _, arg := range m.req.Args {
 		argName := camelCase(fixKeyword(arg.Name))
-		argType := argType(m.ctx, m.path.Arg(arg), m.iface, arg)
+		argType := m.ctx.ArgType(m.path.Arg(arg), m.iface, arg)
 
 		// A new_id argument will be converted into a return. Multiple returns
 		// are currently unsupported (and libwayland does not support them.)
 		if arg.Type == meta.TypeNewId {
 			if m.retType != "" {
-				die(m.path, "request cannot have multiple new_id arguments")
+				fail(m.path, "request cannot have multiple new_id arguments")
 			}
 			m.retType = argType
 

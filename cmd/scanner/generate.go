@@ -28,9 +28,6 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 
 	// Write the header for the source file (copyright, doc comment, package.)
 	writeCopyright(&ctx)
-	if ctx.opts.packageDoc {
-		writeDescription(&ctx, proto.Description)
-	}
 	writePackage(&ctx)
 
 	// Write code for each interface in the protocol. Strip out the namespace

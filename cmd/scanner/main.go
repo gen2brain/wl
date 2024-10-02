@@ -24,17 +24,14 @@ type ifaceIgnore struct {
 // genOptions contains various user-specified options which control how code is
 // generated for a given Wayland protocol.
 type genOptions struct {
-	packageDoc bool                   // Whether to write a doc comment for the package
-	namespace  string                 // The namespace (package name) to use
-	ignores    map[string]ifaceIgnore // Code generation blacklist
+	namespace string                 // The namespace (package name) to use
+	ignores   map[string]ifaceIgnore // Code generation blacklist
 }
 
 func main() {
 	// Read in command line arguments.
-	var packageDoc bool
 	var ignores, namespace, output string
 
-	flag.BoolVar(&packageDoc, "package-doc", false, "whether to write a package doc comment")
 	flag.StringVar(&ignores, "ignore", "", "interfaces to avoid code generation for")
 	flag.StringVar(&namespace, "namespace", "wl", "namespace for wayland protocol objects")
 	flag.StringVar(&output, "out", "", "output go file")
@@ -49,9 +46,8 @@ func main() {
 	// Create a struct containing code generation options (e.g. which
 	// interfaces, requests, etc to avoid generating code for).
 	opts := genOptions{
-		packageDoc: packageDoc,
-		namespace:  namespace,
-		ignores:    processIgnores(ignores),
+		namespace: namespace,
+		ignores:   processIgnores(ignores),
 	}
 
 	// Determine the output file.

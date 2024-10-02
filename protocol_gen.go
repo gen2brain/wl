@@ -26,15 +26,11 @@
 package wl
 
 import (
-	"encoding/binary"
 	"fmt"
-	"math"
 	"syscall"
 )
 
-var _ = binary.NativeEndian
 var _ = fmt.Errorf
-var _ = math.Float32frombits
 var _ = syscall.Close
 
 // # Global registry object

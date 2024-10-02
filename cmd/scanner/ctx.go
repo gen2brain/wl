@@ -61,9 +61,9 @@ func (c *ctx) ShouldIgnore(p path) bool {
 	}
 }
 
-// ident returns the qualified identifier for the given item in any Wayland
+// Ident returns the qualified identifier for the given item in any Wayland
 // protocol package (e.g. wl, xdg).
-func (c *ctx) ident(path path, ident string) string {
+func (c *ctx) Ident(path path, ident string) string {
 	namespace, parts, ok := strings.Cut(ident, "_")
 	if !ok {
 		die(path, "identifier without namespace:", ident)
@@ -76,9 +76,9 @@ func (c *ctx) ident(path path, ident string) string {
 	}
 }
 
-// identEnum returns the qualified identifier for the given Wayland protocol
+// IdentEnum returns the qualified identifier for the given Wayland protocol
 // enum, as specified by the `enum` field of an XML <arg /> element.
-func (c *ctx) identEnum(path path, iface meta.Interface, arg meta.Arg) string {
+func (c *ctx) IdentEnum(path path, iface meta.Interface, arg meta.Arg) string {
 	enum := arg.Enum
 
 	// If there is no dot operator, the specified enum is a member of the
@@ -90,15 +90,15 @@ func (c *ctx) identEnum(path path, iface meta.Interface, arg meta.Arg) string {
 	// If there is a dot operator, we need to first get the fully qualified
 	// identifier for the interface to which the specified enum belongs.
 	ifaceName, enumName, _ := strings.Cut(arg.Enum, ".")
-	return c.ident(path, ifaceName) + pascalCase(enumName)
+	return c.Ident(path, ifaceName) + pascalCase(enumName)
 }
 
-// wlIdent returns the qualified identifier for the given item in the wl
+// WlIdent returns the qualified identifier for the given item in the wl
 // package.
 //
 // If code is being generated for the base Wayland protocol, this function is
 // a no-op, otherwise, the identifier is prefixed with `wl.`
-func (c *ctx) wlIdent(ident string) string {
+func (c *ctx) WlIdent(ident string) string {
 	if c.opts.namespace != "wl" {
 		return "wl" + ident
 	} else {

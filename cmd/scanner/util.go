@@ -54,13 +54,13 @@ func argType(ctx *ctx, path path, iface meta.Interface, arg meta.Arg) string {
 		if arg.Enum == "" {
 			return "int32"
 		} else {
-			return ctx.identEnum(path, iface, arg)
+			return ctx.IdentEnum(path, iface, arg)
 		}
 	case meta.TypeUint:
 		if arg.Enum == "" {
 			return "uint32"
 		} else {
-			return ctx.identEnum(path, iface, arg)
+			return ctx.IdentEnum(path, iface, arg)
 		}
 	case meta.TypeFixed:
 		return "float64"
@@ -68,15 +68,15 @@ func argType(ctx *ctx, path path, iface meta.Interface, arg meta.Arg) string {
 		return "string"
 	case meta.TypeObject:
 		if arg.Interface == "" {
-			return ctx.wlIdent("Object")
+			return ctx.WlIdent("Object")
 		} else {
-			return ctx.ident(path, arg.Interface)
+			return ctx.Ident(path, arg.Interface)
 		}
 	case meta.TypeNewId:
 		if arg.Interface == "" {
-			return ctx.wlIdent("Object")
+			return ctx.WlIdent("Object")
 		} else {
-			return ctx.ident(path, arg.Interface)
+			return ctx.Ident(path, arg.Interface)
 		}
 	case meta.TypeArray:
 		return "[]byte"

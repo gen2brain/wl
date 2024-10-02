@@ -116,7 +116,7 @@ func (i *ifaceWriter) writeDestructor() {
 
             `,
 			pascalCase(i.iface.Name),
-			i.ctx.wlIdent("Object"),
+			i.ctx.WlIdent("Object"),
 		)
 	}
 }
@@ -139,8 +139,8 @@ func (i *ifaceWriter) writeDispatcher() {
 	i.ctx.Fmt(
 		"var _%[1]s_ops = [...]func(%[2]s, %[1]sListener, %[3]s) error{%[4]s}\n\n",
 		ifaceName,
-		i.ctx.wlIdent("Object"),
-		i.ctx.wlIdent("Message"),
+		i.ctx.WlIdent("Object"),
+		i.ctx.WlIdent("Message"),
 		strings.Join(dispatchers, ","),
 	)
 
@@ -163,7 +163,7 @@ func (i *ifaceWriter) writeDispatcher() {
 
         `,
 		ifaceName,
-		i.ctx.wlIdent("Message"),
+		i.ctx.WlIdent("Message"),
 	)
 }
 
@@ -270,7 +270,7 @@ func (i *ifaceWriter) writeImpl() {
         }
         `,
 		ifaceName,
-		i.ctx.wlIdent("Interface"),
+		i.ctx.WlIdent("Interface"),
 		dispatch,
 		errorStr,
 		numFd,
@@ -313,7 +313,7 @@ func (i *ifaceWriter) writeNumFd() {
 
         `,
 		ifaceName,
-		i.ctx.wlIdent("ErrInvalidOpcode"),
+		i.ctx.WlIdent("ErrInvalidOpcode"),
 	)
 }
 
@@ -329,7 +329,7 @@ func (i *ifaceWriter) writeSetListener() {
 
         `,
 		pascalCase(i.iface.Name),
-		i.ctx.wlIdent("Object"),
+		i.ctx.WlIdent("Object"),
 	)
 }
 
@@ -339,6 +339,6 @@ func (i *ifaceWriter) writeType() {
 	i.ctx.Fmt(
 		"type %[1]s %[2]s\n\n",
 		pascalCase(i.iface.Name),
-		i.ctx.wlIdent("Object"),
+		i.ctx.WlIdent("Object"),
 	)
 }

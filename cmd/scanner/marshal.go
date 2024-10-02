@@ -57,7 +57,7 @@ func (m *marshaler) calculateSignature() {
 			if arg.Interface == "" {
 				m.args = append(m.args, fmt.Sprintf(
 					"%s *%s",
-					argName, m.ctx.wlIdent("Interface"),
+					argName, m.ctx.WlIdent("Interface"),
 				))
 				m.args = append(m.args, fmt.Sprintf("%sVersion uint32", argName))
 			}
@@ -86,7 +86,7 @@ func (m *marshaler) generate() {
 	// Create the message buffer.
 	m.ctx.Fmt(
 		"M := %s(%d)\n",
-		m.ctx.wlIdent("NewMessage"),
+		m.ctx.WlIdent("NewMessage"),
 		m.numFds,
 	)
 
@@ -131,7 +131,7 @@ func (m *marshaler) generate() {
 		case meta.TypeObject:
 			m.ctx.Fmt(
 				"M.WriteObject(%s(%s), %t)\n",
-				m.ctx.wlIdent("Object"),
+				m.ctx.WlIdent("Object"),
 				camelCase(fixKeyword(arg.Name)),
 				arg.Nullable,
 			)
@@ -139,14 +139,14 @@ func (m *marshaler) generate() {
 			if arg.Interface == "" {
 				m.ctx.Fmt(
 					"R := M.WriteNewIdDynamic((*%[1]s)(O).GetDisplay(), %[2]s, %[2]sVersion)\n",
-					m.ctx.wlIdent("Object"),
+					m.ctx.WlIdent("Object"),
 					camelCase(fixKeyword(arg.Name)),
 				)
 			} else {
 				m.ctx.Fmt(
 					"R := M.WriteNewIdStatic(%s(*O), &%sInterface)\n",
-					m.ctx.wlIdent("Object"),
-					m.ctx.ident(m.path.Arg(arg), arg.Interface),
+					m.ctx.WlIdent("Object"),
+					m.ctx.Ident(m.path.Arg(arg), arg.Interface),
 				)
 			}
 		case meta.TypeArray:
@@ -170,25 +170,25 @@ func (m *marshaler) generate() {
 func (m *marshaler) writeEnd() {
 	m.ctx.Fmt(
 		"M.WriteHeader((*%s)(O).GetId(), %d)\n",
-		m.ctx.wlIdent("Object"),
+		m.ctx.WlIdent("Object"),
 		m.opcode,
 	)
 	m.ctx.Fmt(
 		"(*%s)(O).Enqueue(M)\n",
-		m.ctx.wlIdent("Object"),
+		m.ctx.WlIdent("Object"),
 	)
 
 	if m.req.Type == meta.ReqDestructor {
 		m.ctx.Fmt(
 			"(*%s)(O).Destroy()\n",
-			m.ctx.wlIdent("Object"),
+			m.ctx.WlIdent("Object"),
 		)
 	}
 
 	switch m.retType {
 	case "":
 		break
-	case m.ctx.wlIdent("Object"):
+	case m.ctx.WlIdent("Object"):
 		m.ctx.String("return R\n")
 	default:
 		m.ctx.Fmt(

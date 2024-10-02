@@ -52,7 +52,7 @@ func (u *unmarshaler) generateEmpty() {
 		"func dispatch%[1]s%[2]s(obj Object, listener %[1]sListener, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
-		u.ctx.wlIdent("Message"),
+		u.ctx.WlIdent("Message"),
 	)
 
 	// Write and close the function body.
@@ -73,7 +73,7 @@ func (u *unmarshaler) generate() {
 		"func dispatch%[1]s%[2]s(obj Object, listener %[1]sListener, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
-		u.ctx.wlIdent("Message"),
+		u.ctx.WlIdent("Message"),
 	)
 
 	// Extract the arguments from the message buffer.
@@ -104,15 +104,15 @@ func (u *unmarshaler) generate() {
 			u.ctx.Fmt(
 				"arg%s, err := m.ReadObject((*%s)(&obj).GetDisplay(), %t)\n",
 				pascalCase(arg.Name),
-				u.ctx.wlIdent("Object"),
+				u.ctx.WlIdent("Object"),
 				arg.Nullable,
 			)
 		case meta.TypeNewId:
 			u.ctx.Fmt(
 				"arg%s, err := m.ReadNewId((%s)(obj), &%sInterface)\n",
 				pascalCase(arg.Name),
-				u.ctx.wlIdent("Object"),
-				u.ctx.ident(u.path.Arg(arg), arg.Interface),
+				u.ctx.WlIdent("Object"),
+				u.ctx.Ident(u.path.Arg(arg), arg.Interface),
 			)
 		case meta.TypeArray:
 			u.ctx.Fmt(
@@ -162,7 +162,7 @@ func (u *unmarshaler) writeUserCall() {
 
 			casted := fmt.Sprintf(
 				"%s(%s)",
-				u.ctx.identEnum(u.path, u.iface, arg),
+				u.ctx.IdentEnum(u.path, u.iface, arg),
 				argName,
 			)
 			args = append(args, casted)
@@ -176,7 +176,7 @@ func (u *unmarshaler) writeUserCall() {
 
 			casted := fmt.Sprintf(
 				"%s(%s)",
-				u.ctx.ident(u.path.Arg(arg), arg.Interface),
+				u.ctx.Ident(u.path.Arg(arg), arg.Interface),
 				argName,
 			)
 			args = append(args, casted)

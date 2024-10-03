@@ -355,15 +355,16 @@ const (
 	ShmErrorInvalidStride ShmError = 1 // Invalid size or stride during pool or buffer creation
 	ShmErrorInvalidFd     ShmError = 2 // Mmapping the file descriptor failed
 )
-const _ShmError_str = "invalid_formatinvalid_strideinvalid_fd"
 
-var _ShmError_idx = [...]uint8{0, 14, 28, 38}
+const strShmError = "invalid_formatinvalid_strideinvalid_fd"
+
+var idxShmError = [...]uint8{0, 14, 28, 38}
 
 func (v ShmError) String() string {
-	if v < 0 || v >= ShmError(len(_ShmError_idx)-1) {
+	if v < 0 || v >= ShmError(len(idxShmError)-1) {
 		return fmt.Sprintf("ShmError(%d)", v)
 	}
-	return _ShmError_str[_ShmError_idx[v]:_ShmError_idx[v+1]]
+	return strShmError[idxShmError[v]:idxShmError[v+1]]
 }
 
 // # Pixel formats
@@ -507,12 +508,13 @@ const (
 	ShmFormatXvuy8888             ShmFormat = 0x59555658 // [31:0] X:Cr:Cb:Y 8:8:8:8 little endian
 	ShmFormatP030                 ShmFormat = 0x30333050 // 2x2 subsampled Cr:Cb plane 10 bits per channel packed
 )
-const _ShmFormat_str = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030"
 
-var _ShmFormat_map = map[ShmFormat]string{0: _ShmFormat_str[0:8], 0x20203143: _ShmFormat_str[799:801], 0x20203144: _ShmFormat_str[805:807], 0x20203152: _ShmFormat_str[813:815], 0x20203243: _ShmFormat_str[801:803], 0x20203244: _ShmFormat_str[807:809], 0x20203252: _ShmFormat_str[815:817], 0x20203443: _ShmFormat_str[803:805], 0x20203444: _ShmFormat_str[809:811], 0x20203452: _ShmFormat_str[817:819], 0x20203843: _ShmFormat_str[16:18], 0x20203844: _ShmFormat_str[811:813], 0x20203852: _ShmFormat_str[414:416], 0x20303152: _ShmFormat_str[819:822], 0x20323152: _ShmFormat_str[822:825], 0x20363152: _ShmFormat_str[416:419], 0x30313050: _ShmFormat_str[707:711], 0x30313250: _ShmFormat_str[703:707], 0x30313259: _ShmFormat_str[514:518], 0x30313451: _ShmFormat_str[743:747], 0x30313459: _ShmFormat_str[526:530], 0x30314241: _ShmFormat_str[719:739], 0x30315559: _ShmFormat_str[603:615], 0x30333050: _ShmFormat_str[841:845], 0x30334142: _ShmFormat_str[307:318], 0x30334152: _ShmFormat_str[296:307], 0x30334241: _ShmFormat_str[285:296], 0x30334258: _ShmFormat_str[241:252], 0x30335241: _ShmFormat_str[274:285], 0x30335258: _ShmFormat_str[230:241], 0x30335556: _ShmFormat_str[505:514], 0x30335658: _ShmFormat_str[538:549], 0x30335842: _ShmFormat_str[263:274], 0x30335852: _ShmFormat_str[252:263], 0x304c3058: _ShmFormat_str[580:584], 0x304c3059: _ShmFormat_str[576:580], 0x31303451: _ShmFormat_str[747:751], 0x31315559: _ShmFormat_str[366:372], 0x31315659: _ShmFormat_str[372:378], 0x3132564e: _ShmFormat_str[342:346], 0x3136564e: _ShmFormat_str[350:354], 0x32313050: _ShmFormat_str[711:715], 0x32313259: _ShmFormat_str[518:522], 0x32313459: _ShmFormat_str[530:534], 0x32314142: _ShmFormat_str[86:94], 0x32314152: _ShmFormat_str[78:86], 0x32314241: _ShmFormat_str[70:78], 0x32314258: _ShmFormat_str[38:46], 0x32315241: _ShmFormat_str[62:70], 0x32315258: _ShmFormat_str[30:38], 0x32315559: _ShmFormat_str[378:384], 0x3231564e: _ShmFormat_str[338:342], 0x32315659: _ShmFormat_str[384:390], 0x32315842: _ShmFormat_str[54:62], 0x32315852: _ShmFormat_str[46:54], 0x32334752: _ShmFormat_str[427:433], 0x32335247: _ShmFormat_str[433:439], 0x3234564e: _ShmFormat_str[699:703], 0x324c3058: _ShmFormat_str[588:592], 0x324c3059: _ShmFormat_str[584:588], 0x34324142: _ShmFormat_str[222:230], 0x34324152: _ShmFormat_str[214:222], 0x34324241: _ShmFormat_str[206:214], 0x34324258: _ShmFormat_str[182:190], 0x34324742: _ShmFormat_str[176:182], 0x34324752: _ShmFormat_str[170:176], 0x34325556: _ShmFormat_str[499:505], 0x34325559: _ShmFormat_str[402:408], 0x3432564e: _ShmFormat_str[695:699], 0x34325659: _ShmFormat_str[408:414], 0x34325842: _ShmFormat_str[198:206], 0x34325852: _ShmFormat_str[190:198], 0x35314142: _ShmFormat_str[150:158], 0x35314152: _ShmFormat_str[142:150], 0x35314241: _ShmFormat_str[134:142], 0x35314258: _ShmFormat_str[102:110], 0x35315241: _ShmFormat_str[126:134], 0x35315258: _ShmFormat_str[94:102], 0x3531564e: _ShmFormat_str[739:743], 0x35315842: _ShmFormat_str[118:126], 0x35315852: _ShmFormat_str[110:118], 0x36313050: _ShmFormat_str[715:719], 0x36313259: _ShmFormat_str[522:526], 0x36313459: _ShmFormat_str[534:538], 0x36314742: _ShmFormat_str[164:170], 0x36314752: _ShmFormat_str[158:164], 0x36315559: _ShmFormat_str[390:396], 0x3631564e: _ShmFormat_str[346:350], 0x36315659: _ShmFormat_str[396:402], 0x36335658: _ShmFormat_str[549:564], 0x38305559: _ShmFormat_str[592:603], 0x38344241: _ShmFormat_str[787:799], 0x38344258: _ShmFormat_str[763:775], 0x38345241: _ShmFormat_str[775:787], 0x38345258: _ShmFormat_str[751:763], 0x38345658: _ShmFormat_str[564:576], 0x38384752: _ShmFormat_str[419:423], 0x38385247: _ShmFormat_str[423:427], 0x38413542: _ShmFormat_str[686:695], 0x38413552: _ShmFormat_str[677:686], 0x38413842: _ShmFormat_str[668:677], 0x38413852: _ShmFormat_str[659:668], 0x38414258: _ShmFormat_str[626:637], 0x38415258: _ShmFormat_str[615:626], 0x38415842: _ShmFormat_str[648:659], 0x38415852: _ShmFormat_str[637:648], 0x38424752: _ShmFormat_str[18:24], 0x38524742: _ShmFormat_str[24:30], 0x39555659: _ShmFormat_str[360:366], 0x39565559: _ShmFormat_str[354:360], 0x48344241: _ShmFormat_str[478:491], 0x48344258: _ShmFormat_str[452:465], 0x48345241: _ShmFormat_str[465:478], 0x48345258: _ShmFormat_str[439:452], 0x55595659: _ShmFormat_str[322:326], 0x56555941: _ShmFormat_str[334:338], 0x56555958: _ShmFormat_str[491:499], 0x56595559: _ShmFormat_str[318:322], 0x59555641: _ShmFormat_str[825:833], 0x59555658: _ShmFormat_str[833:841], 0x59555956: _ShmFormat_str[330:334], 0x59565955: _ShmFormat_str[326:330], 1: _ShmFormat_str[8:16]}
+const strShmFormat = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030"
+
+var mapShmFormat = map[ShmFormat]string{0: strShmFormat[0:8], 0x20203143: strShmFormat[799:801], 0x20203144: strShmFormat[805:807], 0x20203152: strShmFormat[813:815], 0x20203243: strShmFormat[801:803], 0x20203244: strShmFormat[807:809], 0x20203252: strShmFormat[815:817], 0x20203443: strShmFormat[803:805], 0x20203444: strShmFormat[809:811], 0x20203452: strShmFormat[817:819], 0x20203843: strShmFormat[16:18], 0x20203844: strShmFormat[811:813], 0x20203852: strShmFormat[414:416], 0x20303152: strShmFormat[819:822], 0x20323152: strShmFormat[822:825], 0x20363152: strShmFormat[416:419], 0x30313050: strShmFormat[707:711], 0x30313250: strShmFormat[703:707], 0x30313259: strShmFormat[514:518], 0x30313451: strShmFormat[743:747], 0x30313459: strShmFormat[526:530], 0x30314241: strShmFormat[719:739], 0x30315559: strShmFormat[603:615], 0x30333050: strShmFormat[841:845], 0x30334142: strShmFormat[307:318], 0x30334152: strShmFormat[296:307], 0x30334241: strShmFormat[285:296], 0x30334258: strShmFormat[241:252], 0x30335241: strShmFormat[274:285], 0x30335258: strShmFormat[230:241], 0x30335556: strShmFormat[505:514], 0x30335658: strShmFormat[538:549], 0x30335842: strShmFormat[263:274], 0x30335852: strShmFormat[252:263], 0x304c3058: strShmFormat[580:584], 0x304c3059: strShmFormat[576:580], 0x31303451: strShmFormat[747:751], 0x31315559: strShmFormat[366:372], 0x31315659: strShmFormat[372:378], 0x3132564e: strShmFormat[342:346], 0x3136564e: strShmFormat[350:354], 0x32313050: strShmFormat[711:715], 0x32313259: strShmFormat[518:522], 0x32313459: strShmFormat[530:534], 0x32314142: strShmFormat[86:94], 0x32314152: strShmFormat[78:86], 0x32314241: strShmFormat[70:78], 0x32314258: strShmFormat[38:46], 0x32315241: strShmFormat[62:70], 0x32315258: strShmFormat[30:38], 0x32315559: strShmFormat[378:384], 0x3231564e: strShmFormat[338:342], 0x32315659: strShmFormat[384:390], 0x32315842: strShmFormat[54:62], 0x32315852: strShmFormat[46:54], 0x32334752: strShmFormat[427:433], 0x32335247: strShmFormat[433:439], 0x3234564e: strShmFormat[699:703], 0x324c3058: strShmFormat[588:592], 0x324c3059: strShmFormat[584:588], 0x34324142: strShmFormat[222:230], 0x34324152: strShmFormat[214:222], 0x34324241: strShmFormat[206:214], 0x34324258: strShmFormat[182:190], 0x34324742: strShmFormat[176:182], 0x34324752: strShmFormat[170:176], 0x34325556: strShmFormat[499:505], 0x34325559: strShmFormat[402:408], 0x3432564e: strShmFormat[695:699], 0x34325659: strShmFormat[408:414], 0x34325842: strShmFormat[198:206], 0x34325852: strShmFormat[190:198], 0x35314142: strShmFormat[150:158], 0x35314152: strShmFormat[142:150], 0x35314241: strShmFormat[134:142], 0x35314258: strShmFormat[102:110], 0x35315241: strShmFormat[126:134], 0x35315258: strShmFormat[94:102], 0x3531564e: strShmFormat[739:743], 0x35315842: strShmFormat[118:126], 0x35315852: strShmFormat[110:118], 0x36313050: strShmFormat[715:719], 0x36313259: strShmFormat[522:526], 0x36313459: strShmFormat[534:538], 0x36314742: strShmFormat[164:170], 0x36314752: strShmFormat[158:164], 0x36315559: strShmFormat[390:396], 0x3631564e: strShmFormat[346:350], 0x36315659: strShmFormat[396:402], 0x36335658: strShmFormat[549:564], 0x38305559: strShmFormat[592:603], 0x38344241: strShmFormat[787:799], 0x38344258: strShmFormat[763:775], 0x38345241: strShmFormat[775:787], 0x38345258: strShmFormat[751:763], 0x38345658: strShmFormat[564:576], 0x38384752: strShmFormat[419:423], 0x38385247: strShmFormat[423:427], 0x38413542: strShmFormat[686:695], 0x38413552: strShmFormat[677:686], 0x38413842: strShmFormat[668:677], 0x38413852: strShmFormat[659:668], 0x38414258: strShmFormat[626:637], 0x38415258: strShmFormat[615:626], 0x38415842: strShmFormat[648:659], 0x38415852: strShmFormat[637:648], 0x38424752: strShmFormat[18:24], 0x38524742: strShmFormat[24:30], 0x39555659: strShmFormat[360:366], 0x39565559: strShmFormat[354:360], 0x48344241: strShmFormat[478:491], 0x48344258: strShmFormat[452:465], 0x48345241: strShmFormat[465:478], 0x48345258: strShmFormat[439:452], 0x55595659: strShmFormat[322:326], 0x56555941: strShmFormat[334:338], 0x56555958: strShmFormat[491:499], 0x56595559: strShmFormat[318:322], 0x59555641: strShmFormat[825:833], 0x59555658: strShmFormat[833:841], 0x59555956: strShmFormat[330:334], 0x59565955: strShmFormat[326:330], 1: strShmFormat[8:16]}
 
 func (v ShmFormat) String() string {
-	if str, ok := _ShmFormat_map[v]; ok {
+	if str, ok := mapShmFormat[v]; ok {
 		return str
 	}
 	return fmt.Sprintf("ShmFormat(%d)", v)
@@ -717,15 +719,16 @@ const (
 	DataOfferErrorInvalidAction     DataOfferError = 2 // Action argument has an invalid value
 	DataOfferErrorInvalidOffer      DataOfferError = 3 // Offer doesn't accept this request
 )
-const _DataOfferError_str = "invalid_finishinvalid_action_maskinvalid_actioninvalid_offer"
 
-var _DataOfferError_idx = [...]uint8{0, 14, 33, 47, 60}
+const strDataOfferError = "invalid_finishinvalid_action_maskinvalid_actioninvalid_offer"
+
+var idxDataOfferError = [...]uint8{0, 14, 33, 47, 60}
 
 func (v DataOfferError) String() string {
-	if v < 0 || v >= DataOfferError(len(_DataOfferError_idx)-1) {
+	if v < 0 || v >= DataOfferError(len(idxDataOfferError)-1) {
 		return fmt.Sprintf("DataOfferError(%d)", v)
 	}
-	return _DataOfferError_str[_DataOfferError_idx[v]:_DataOfferError_idx[v+1]]
+	return strDataOfferError[idxDataOfferError[v]:idxDataOfferError[v+1]]
 }
 
 func dispatchDataOfferOffer(obj Object, m Message) error {
@@ -1002,15 +1005,16 @@ const (
 	DataSourceErrorInvalidActionMask DataSourceError = 0 // Action mask contains invalid values
 	DataSourceErrorInvalidSource     DataSourceError = 1 // Source doesn't accept this request
 )
-const _DataSourceError_str = "invalid_action_maskinvalid_source"
 
-var _DataSourceError_idx = [...]uint8{0, 19, 33}
+const strDataSourceError = "invalid_action_maskinvalid_source"
+
+var idxDataSourceError = [...]uint8{0, 19, 33}
 
 func (v DataSourceError) String() string {
-	if v < 0 || v >= DataSourceError(len(_DataSourceError_idx)-1) {
+	if v < 0 || v >= DataSourceError(len(idxDataSourceError)-1) {
 		return fmt.Sprintf("DataSourceError(%d)", v)
 	}
-	return _DataSourceError_str[_DataSourceError_idx[v]:_DataSourceError_idx[v+1]]
+	return strDataSourceError[idxDataSourceError[v]:idxDataSourceError[v+1]]
 }
 
 func dispatchDataSourceTarget(obj Object, m Message) error {
@@ -1205,15 +1209,16 @@ const (
 	DataDeviceErrorRole       DataDeviceError = 0 // Given wl_surface has another role
 	DataDeviceErrorUsedSource DataDeviceError = 1 // Source has already been used
 )
-const _DataDeviceError_str = "roleused_source"
 
-var _DataDeviceError_idx = [...]uint8{0, 4, 15}
+const strDataDeviceError = "roleused_source"
+
+var idxDataDeviceError = [...]uint8{0, 4, 15}
 
 func (v DataDeviceError) String() string {
-	if v < 0 || v >= DataDeviceError(len(_DataDeviceError_idx)-1) {
+	if v < 0 || v >= DataDeviceError(len(idxDataDeviceError)-1) {
 		return fmt.Sprintf("DataDeviceError(%d)", v)
 	}
-	return _DataDeviceError_str[_DataDeviceError_idx[v]:_DataDeviceError_idx[v+1]]
+	return strDataDeviceError[idxDataDeviceError[v]:idxDataDeviceError[v+1]]
 }
 
 func dispatchDataDeviceDataOffer(obj Object, m Message) error {
@@ -1478,15 +1483,16 @@ type ShellError int32
 const (
 	ShellErrorRole ShellError = 0 // Given wl_surface has another role
 )
-const _ShellError_str = "role"
 
-var _ShellError_idx = [...]uint8{0, 4}
+const strShellError = "role"
+
+var idxShellError = [...]uint8{0, 4}
 
 func (v ShellError) String() string {
-	if v < 0 || v >= ShellError(len(_ShellError_idx)-1) {
+	if v < 0 || v >= ShellError(len(idxShellError)-1) {
 		return fmt.Sprintf("ShellError(%d)", v)
 	}
-	return _ShellError_str[_ShellError_idx[v]:_ShellError_idx[v+1]]
+	return strShellError[idxShellError[v]:idxShellError[v+1]]
 }
 
 // # Create a shell surface from a surface
@@ -1626,15 +1632,16 @@ const (
 	ShellSurfaceFullscreenMethodDriver  ShellSurfaceFullscreenMethod = 2 // Switch output mode to the smallest mode that can fit the surface, add black borders to compensate size mismatch
 	ShellSurfaceFullscreenMethodFill    ShellSurfaceFullscreenMethod = 3 // No upscaling, center on output and add black borders to compensate size mismatch
 )
-const _ShellSurfaceFullscreenMethod_str = "defaultscaledriverfill"
 
-var _ShellSurfaceFullscreenMethod_idx = [...]uint8{0, 7, 12, 18, 22}
+const strShellSurfaceFullscreenMethod = "defaultscaledriverfill"
+
+var idxShellSurfaceFullscreenMethod = [...]uint8{0, 7, 12, 18, 22}
 
 func (v ShellSurfaceFullscreenMethod) String() string {
-	if v < 0 || v >= ShellSurfaceFullscreenMethod(len(_ShellSurfaceFullscreenMethod_idx)-1) {
+	if v < 0 || v >= ShellSurfaceFullscreenMethod(len(idxShellSurfaceFullscreenMethod)-1) {
 		return fmt.Sprintf("ShellSurfaceFullscreenMethod(%d)", v)
 	}
-	return _ShellSurfaceFullscreenMethod_str[_ShellSurfaceFullscreenMethod_idx[v]:_ShellSurfaceFullscreenMethod_idx[v+1]]
+	return strShellSurfaceFullscreenMethod[idxShellSurfaceFullscreenMethod[v]:idxShellSurfaceFullscreenMethod[v+1]]
 }
 
 func dispatchShellSurfacePing(obj Object, m Message) error {
@@ -2004,15 +2011,16 @@ const (
 	SurfaceErrorInvalidOffset     SurfaceError = 3 // Buffer offset is invalid
 	SurfaceErrorDefunctRoleObject SurfaceError = 4 // Surface was destroyed before its role object
 )
-const _SurfaceError_str = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_object"
 
-var _SurfaceError_idx = [...]uint8{0, 13, 30, 42, 56, 75}
+const strSurfaceError = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_object"
+
+var idxSurfaceError = [...]uint8{0, 13, 30, 42, 56, 75}
 
 func (v SurfaceError) String() string {
-	if v < 0 || v >= SurfaceError(len(_SurfaceError_idx)-1) {
+	if v < 0 || v >= SurfaceError(len(idxSurfaceError)-1) {
 		return fmt.Sprintf("SurfaceError(%d)", v)
 	}
-	return _SurfaceError_str[_SurfaceError_idx[v]:_SurfaceError_idx[v+1]]
+	return strSurfaceError[idxSurfaceError[v]:idxSurfaceError[v+1]]
 }
 
 func dispatchSurfaceEnter(obj Object, m Message) error {
@@ -2540,15 +2548,16 @@ type SeatError int32
 const (
 	SeatErrorMissingCapability SeatError = 0 // get_pointer, get_keyboard or get_touch called on seat without the matching capability
 )
-const _SeatError_str = "missing_capability"
 
-var _SeatError_idx = [...]uint8{0, 18}
+const strSeatError = "missing_capability"
+
+var idxSeatError = [...]uint8{0, 18}
 
 func (v SeatError) String() string {
-	if v < 0 || v >= SeatError(len(_SeatError_idx)-1) {
+	if v < 0 || v >= SeatError(len(idxSeatError)-1) {
 		return fmt.Sprintf("SeatError(%d)", v)
 	}
-	return _SeatError_str[_SeatError_idx[v]:_SeatError_idx[v+1]]
+	return strSeatError[idxSeatError[v]:idxSeatError[v+1]]
 }
 
 func dispatchSeatCapabilities(obj Object, m Message) error {
@@ -2920,15 +2929,16 @@ type PointerError int32
 const (
 	PointerErrorRole PointerError = 0 // Given wl_surface has another role
 )
-const _PointerError_str = "role"
 
-var _PointerError_idx = [...]uint8{0, 4}
+const strPointerError = "role"
+
+var idxPointerError = [...]uint8{0, 4}
 
 func (v PointerError) String() string {
-	if v < 0 || v >= PointerError(len(_PointerError_idx)-1) {
+	if v < 0 || v >= PointerError(len(idxPointerError)-1) {
 		return fmt.Sprintf("PointerError(%d)", v)
 	}
-	return _PointerError_str[_PointerError_idx[v]:_PointerError_idx[v+1]]
+	return strPointerError[idxPointerError[v]:idxPointerError[v+1]]
 }
 
 // # Physical button state
@@ -2941,15 +2951,16 @@ const (
 	PointerButtonStateReleased PointerButtonState = 0 // The button is not pressed
 	PointerButtonStatePressed  PointerButtonState = 1 // The button is pressed
 )
-const _PointerButtonState_str = "releasedpressed"
 
-var _PointerButtonState_idx = [...]uint8{0, 8, 15}
+const strPointerButtonState = "releasedpressed"
+
+var idxPointerButtonState = [...]uint8{0, 8, 15}
 
 func (v PointerButtonState) String() string {
-	if v < 0 || v >= PointerButtonState(len(_PointerButtonState_idx)-1) {
+	if v < 0 || v >= PointerButtonState(len(idxPointerButtonState)-1) {
 		return fmt.Sprintf("PointerButtonState(%d)", v)
 	}
-	return _PointerButtonState_str[_PointerButtonState_idx[v]:_PointerButtonState_idx[v+1]]
+	return strPointerButtonState[idxPointerButtonState[v]:idxPointerButtonState[v+1]]
 }
 
 // # Axis types
@@ -2961,15 +2972,16 @@ const (
 	PointerAxisVerticalScroll   PointerAxis = 0 // Vertical axis
 	PointerAxisHorizontalScroll PointerAxis = 1 // Horizontal axis
 )
-const _PointerAxis_str = "vertical_scrollhorizontal_scroll"
 
-var _PointerAxis_idx = [...]uint8{0, 15, 32}
+const strPointerAxis = "vertical_scrollhorizontal_scroll"
+
+var idxPointerAxis = [...]uint8{0, 15, 32}
 
 func (v PointerAxis) String() string {
-	if v < 0 || v >= PointerAxis(len(_PointerAxis_idx)-1) {
+	if v < 0 || v >= PointerAxis(len(idxPointerAxis)-1) {
 		return fmt.Sprintf("PointerAxis(%d)", v)
 	}
-	return _PointerAxis_str[_PointerAxis_idx[v]:_PointerAxis_idx[v+1]]
+	return strPointerAxis[idxPointerAxis[v]:idxPointerAxis[v+1]]
 }
 
 // # Axis source types
@@ -2998,15 +3010,16 @@ const (
 	PointerAxisSourceContinuous PointerAxisSource = 2 // Continuous coordinate space
 	PointerAxisSourceWheelTilt  PointerAxisSource = 3 // A physical wheel tilt
 )
-const _PointerAxisSource_str = "wheelfingercontinuouswheel_tilt"
 
-var _PointerAxisSource_idx = [...]uint8{0, 5, 11, 21, 31}
+const strPointerAxisSource = "wheelfingercontinuouswheel_tilt"
+
+var idxPointerAxisSource = [...]uint8{0, 5, 11, 21, 31}
 
 func (v PointerAxisSource) String() string {
-	if v < 0 || v >= PointerAxisSource(len(_PointerAxisSource_idx)-1) {
+	if v < 0 || v >= PointerAxisSource(len(idxPointerAxisSource)-1) {
 		return fmt.Sprintf("PointerAxisSource(%d)", v)
 	}
-	return _PointerAxisSource_str[_PointerAxisSource_idx[v]:_PointerAxisSource_idx[v+1]]
+	return strPointerAxisSource[idxPointerAxisSource[v]:idxPointerAxisSource[v+1]]
 }
 
 // # Axis relative direction
@@ -3019,15 +3032,16 @@ const (
 	PointerAxisRelativeDirectionIdentical PointerAxisRelativeDirection = 0 // Physical motion matches axis direction
 	PointerAxisRelativeDirectionInverted  PointerAxisRelativeDirection = 1 // Physical motion is the inverse of the axis direction
 )
-const _PointerAxisRelativeDirection_str = "identicalinverted"
 
-var _PointerAxisRelativeDirection_idx = [...]uint8{0, 9, 17}
+const strPointerAxisRelativeDirection = "identicalinverted"
+
+var idxPointerAxisRelativeDirection = [...]uint8{0, 9, 17}
 
 func (v PointerAxisRelativeDirection) String() string {
-	if v < 0 || v >= PointerAxisRelativeDirection(len(_PointerAxisRelativeDirection_idx)-1) {
+	if v < 0 || v >= PointerAxisRelativeDirection(len(idxPointerAxisRelativeDirection)-1) {
 		return fmt.Sprintf("PointerAxisRelativeDirection(%d)", v)
 	}
-	return _PointerAxisRelativeDirection_str[_PointerAxisRelativeDirection_idx[v]:_PointerAxisRelativeDirection_idx[v+1]]
+	return strPointerAxisRelativeDirection[idxPointerAxisRelativeDirection[v]:idxPointerAxisRelativeDirection[v+1]]
 }
 
 func dispatchPointerEnter(obj Object, m Message) error {
@@ -3379,15 +3393,16 @@ const (
 	KeyboardKeymapFormatNoKeymap KeyboardKeymapFormat = 0 // No keymap; client must understand how to interpret the raw keycode
 	KeyboardKeymapFormatXkbV1    KeyboardKeymapFormat = 1 // Libxkbcommon compatible, null-terminated string; to determine the xkb keycode, clients must add 8 to the key event keycode
 )
-const _KeyboardKeymapFormat_str = "no_keymapxkb_v1"
 
-var _KeyboardKeymapFormat_idx = [...]uint8{0, 9, 15}
+const strKeyboardKeymapFormat = "no_keymapxkb_v1"
+
+var idxKeyboardKeymapFormat = [...]uint8{0, 9, 15}
 
 func (v KeyboardKeymapFormat) String() string {
-	if v < 0 || v >= KeyboardKeymapFormat(len(_KeyboardKeymapFormat_idx)-1) {
+	if v < 0 || v >= KeyboardKeymapFormat(len(idxKeyboardKeymapFormat)-1) {
 		return fmt.Sprintf("KeyboardKeymapFormat(%d)", v)
 	}
-	return _KeyboardKeymapFormat_str[_KeyboardKeymapFormat_idx[v]:_KeyboardKeymapFormat_idx[v+1]]
+	return strKeyboardKeymapFormat[idxKeyboardKeymapFormat[v]:idxKeyboardKeymapFormat[v+1]]
 }
 
 // # Physical key state
@@ -3399,15 +3414,16 @@ const (
 	KeyboardKeyStateReleased KeyboardKeyState = 0 // Key is not pressed
 	KeyboardKeyStatePressed  KeyboardKeyState = 1 // Key is pressed
 )
-const _KeyboardKeyState_str = "releasedpressed"
 
-var _KeyboardKeyState_idx = [...]uint8{0, 8, 15}
+const strKeyboardKeyState = "releasedpressed"
+
+var idxKeyboardKeyState = [...]uint8{0, 8, 15}
 
 func (v KeyboardKeyState) String() string {
-	if v < 0 || v >= KeyboardKeyState(len(_KeyboardKeyState_idx)-1) {
+	if v < 0 || v >= KeyboardKeyState(len(idxKeyboardKeyState)-1) {
 		return fmt.Sprintf("KeyboardKeyState(%d)", v)
 	}
-	return _KeyboardKeyState_str[_KeyboardKeyState_idx[v]:_KeyboardKeyState_idx[v+1]]
+	return strKeyboardKeyState[idxKeyboardKeyState[v]:idxKeyboardKeyState[v+1]]
 }
 
 func dispatchKeyboardKeymap(obj Object, m Message) error {
@@ -3949,15 +3965,16 @@ const (
 	OutputSubpixelVerticalRgb   OutputSubpixel = 4 // Vertical RGB
 	OutputSubpixelVerticalBgr   OutputSubpixel = 5 // Vertical BGR
 )
-const _OutputSubpixel_str = "unknownnonehorizontal_rgbhorizontal_bgrvertical_rgbvertical_bgr"
 
-var _OutputSubpixel_idx = [...]uint8{0, 7, 11, 25, 39, 51, 63}
+const strOutputSubpixel = "unknownnonehorizontal_rgbhorizontal_bgrvertical_rgbvertical_bgr"
+
+var idxOutputSubpixel = [...]uint8{0, 7, 11, 25, 39, 51, 63}
 
 func (v OutputSubpixel) String() string {
-	if v < 0 || v >= OutputSubpixel(len(_OutputSubpixel_idx)-1) {
+	if v < 0 || v >= OutputSubpixel(len(idxOutputSubpixel)-1) {
 		return fmt.Sprintf("OutputSubpixel(%d)", v)
 	}
-	return _OutputSubpixel_str[_OutputSubpixel_idx[v]:_OutputSubpixel_idx[v+1]]
+	return strOutputSubpixel[idxOutputSubpixel[v]:idxOutputSubpixel[v+1]]
 }
 
 // # Transformation applied to buffer contents
@@ -3984,15 +4001,16 @@ const (
 	OutputTransformFlipped180 OutputTransform = 6 // Flip and rotate 180 degrees counter-clockwise
 	OutputTransformFlipped270 OutputTransform = 7 // Flip and rotate 270 degrees counter-clockwise
 )
-const _OutputTransform_str = "normal90180270flippedflipped_90flipped_180flipped_270"
 
-var _OutputTransform_idx = [...]uint8{0, 6, 8, 11, 14, 21, 31, 42, 53}
+const strOutputTransform = "normal90180270flippedflipped_90flipped_180flipped_270"
+
+var idxOutputTransform = [...]uint8{0, 6, 8, 11, 14, 21, 31, 42, 53}
 
 func (v OutputTransform) String() string {
-	if v < 0 || v >= OutputTransform(len(_OutputTransform_idx)-1) {
+	if v < 0 || v >= OutputTransform(len(idxOutputTransform)-1) {
 		return fmt.Sprintf("OutputTransform(%d)", v)
 	}
-	return _OutputTransform_str[_OutputTransform_idx[v]:_OutputTransform_idx[v+1]]
+	return strOutputTransform[idxOutputTransform[v]:idxOutputTransform[v+1]]
 }
 
 // # Mode information
@@ -4204,15 +4222,16 @@ const (
 	SubcompositorErrorBadSurface SubcompositorError = 0 // The to-be sub-surface is invalid
 	SubcompositorErrorBadParent  SubcompositorError = 1 // The to-be sub-surface parent is invalid
 )
-const _SubcompositorError_str = "bad_surfacebad_parent"
 
-var _SubcompositorError_idx = [...]uint8{0, 11, 21}
+const strSubcompositorError = "bad_surfacebad_parent"
+
+var idxSubcompositorError = [...]uint8{0, 11, 21}
 
 func (v SubcompositorError) String() string {
-	if v < 0 || v >= SubcompositorError(len(_SubcompositorError_idx)-1) {
+	if v < 0 || v >= SubcompositorError(len(idxSubcompositorError)-1) {
 		return fmt.Sprintf("SubcompositorError(%d)", v)
 	}
-	return _SubcompositorError_str[_SubcompositorError_idx[v]:_SubcompositorError_idx[v+1]]
+	return strSubcompositorError[idxSubcompositorError[v]:idxSubcompositorError[v+1]]
 }
 
 // # Unbind from the subcompositor interface
@@ -4331,15 +4350,16 @@ type SubsurfaceError int32
 const (
 	SubsurfaceErrorBadSurface SubsurfaceError = 0 // wl_surface is not a sibling or the parent
 )
-const _SubsurfaceError_str = "bad_surface"
 
-var _SubsurfaceError_idx = [...]uint8{0, 11}
+const strSubsurfaceError = "bad_surface"
+
+var idxSubsurfaceError = [...]uint8{0, 11}
 
 func (v SubsurfaceError) String() string {
-	if v < 0 || v >= SubsurfaceError(len(_SubsurfaceError_idx)-1) {
+	if v < 0 || v >= SubsurfaceError(len(idxSubsurfaceError)-1) {
 		return fmt.Sprintf("SubsurfaceError(%d)", v)
 	}
-	return _SubsurfaceError_str[_SubsurfaceError_idx[v]:_SubsurfaceError_idx[v+1]]
+	return strSubsurfaceError[idxSubsurfaceError[v]:idxSubsurfaceError[v+1]]
 }
 
 // # Remove sub-surface interface

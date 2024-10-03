@@ -116,13 +116,7 @@ func (w *ifaceWriter) numFdArray() string {
 
 	numFds := make([]string, 0, len(w.iface.Events))
 	for _, evt := range w.iface.Events {
-		n := 0
-		for _, arg := range evt.Args {
-			if arg.Type == meta.TypeFd {
-				n += 1
-			}
-		}
-		numFds = append(numFds, strconv.Itoa(n))
+		numFds = append(numFds, strconv.Itoa(evt.NumFds()))
 	}
 	return fmt.Sprintf("[]int{%s}", strings.Join(numFds, ","))
 }

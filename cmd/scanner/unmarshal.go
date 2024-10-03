@@ -13,8 +13,6 @@ type unmarshaler struct {
 	path  path
 	iface meta.Interface
 	event meta.Event
-
-	numFds int
 }
 
 // Generate generates and writes unformatted Go source code to unmarshal the
@@ -26,12 +24,6 @@ func (u *unmarshaler) Generate() {
 	if len(u.event.Args) == 0 {
 		u.generateEmpty()
 		return
-	}
-
-	for _, arg := range u.event.Args {
-		if arg.Type == meta.TypeFd {
-			u.numFds += 1
-		}
 	}
 
 	if len(u.event.Args) == 0 {

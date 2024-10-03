@@ -15,7 +15,6 @@ type marshaler struct {
 	req    meta.Request
 	opcode int
 
-	numFds  int
 	args    []string
 	retType string
 }
@@ -23,12 +22,6 @@ type marshaler struct {
 // Generate generates and writes unformatted Go source code to unmarshal the
 // given Wayland protocol request.
 func (m *marshaler) Generate() {
-	for _, arg := range m.req.Args {
-		if arg.Type == meta.TypeFd {
-			m.numFds += 1
-		}
-	}
-
 	m.calculateSignature()
 	m.generate()
 }
@@ -87,7 +80,7 @@ func (m *marshaler) generate() {
 	m.ctx.Fmt(
 		"M := %s(%d)\n",
 		m.ctx.WlIdent("NewMessage"),
-		m.numFds,
+		m.req.NumFds(),
 	)
 
 	// Write each argument into the message.

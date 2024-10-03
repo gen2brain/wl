@@ -2,12 +2,16 @@ package wl
 
 import "fmt"
 
+// DispatchFunc is the function pointer type used for dispatching events on
+// Wayland protocol objects.
+type DispatchFunc func(Object, Message) error
+
 // Interface contains the description of a single Wayland protocol interface.
 type Interface struct {
-	Dispatch dispatchFunc // Event dispatcher function
-	NumFd    numFdFunc    // File descriptor count function
-	ErrorStr errorStrFunc // Error code stringer function
-	Name     string       // Name, as it appears in the protocol XML
+	NumFd    []int          // Number of file descriptors per opcode
+	Dispatch []DispatchFunc // Event unmarshallers / dispatchers
+	ErrorStr errorStrFunc   // Error code stringer function
+	Name     string         // Name, as it appears in the protocol XML
 }
 
 // Object is the base of every Wayland protocol object.
@@ -33,10 +37,6 @@ type objmap struct {
 	server    map[uint32]Object // Server-created objects
 	clientMax uint32            // Maximum ID in use for client-created objects
 }
-
-// dispatchFunc is the function pointer type used for dispatching events on
-// Wayland protocol objects.
-type dispatchFunc func(Object, uint16, Message) error
 
 // errorStrFunc is the function pointer used to turn an error code for the
 // given protocol interface into a string.

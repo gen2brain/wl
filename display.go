@@ -305,20 +305,22 @@ func (d *Display) dispatch() (int, error) {
 		if !ok {
 			return n, fmt.Errorf("cannot dispatch event for non-existent object %d", id)
 		}
-		numFd, err := obj.iface.NumFd(op)
-		if err != nil {
-			return n, fmt.Errorf("get fd count: %w", err)
-		}
 
-		// Read the file descriptors from the queue. If the object is inert,
-		// close the file descriptors and continue dispatching new events.
+		if len(obj.iface.NumFd) <= int(op) {
+			return n, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
+		}
+		numFd := obj.iface.NumFd[op]
+
+		// Read the file descriptors from the queue. If the object is inert or
+		// does not have a listener attached, close the file descriptors and
+		// continue dispatching new events.
 		data, fds, err := d.rq.NextMessage(numFd)
 		if err != nil {
 			// The message has not been sent in full yet. There are no more
 			// full messages to read at this time.
 			return n, nil
 		}
-		if obj.inert {
+		if obj.inert || obj.listener == nil {
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}
@@ -327,7 +329,7 @@ func (d *Display) dispatch() (int, error) {
 		}
 
 		// Dispatch the event.
-		if err := obj.iface.Dispatch(obj, op, newMessageFrom(data, fds)); err != nil {
+		if err := obj.iface.Dispatch[op](obj, newMessageFrom(data, fds)); err != nil {
 			return n, fmt.Errorf("interface dispatch: %w", err)
 		}
 		n += 1
@@ -442,31 +444,14 @@ func (l *roundtripListener) Done(data uint32) {
 
 // Note: Do not modify this variable.
 var DisplayInterface = Interface{
-	Dispatch: dispatchDisplay,
 	ErrorStr: errorStrDisplay,
-	NumFd:    numFdDisplay,
+	Dispatch: []DispatchFunc{dispatchDisplayError, dispatchDisplayDeleteId},
+	NumFd:    []int{0, 0},
 	Name:     "wl_display",
 }
 
 func errorStrDisplay(code uint32) string {
 	return DisplayError(code).String()
-}
-
-func dispatchDisplay(obj Object, opcode uint16, m Message) error {
-	switch opcode {
-	case 0:
-		return dispatchDisplayError(obj.listener.(*Display), m)
-	case 1:
-		return dispatchDisplayDeleteId(obj.listener.(*Display), m)
-	}
-	panic("invalid opcode")
-}
-
-func numFdDisplay(opcode uint16) (int, error) {
-	if opcode > 1 {
-		return 0, ErrInvalidOpcode
-	}
-	return 0, nil
 }
 
 // # Global error values
@@ -492,8 +477,8 @@ func (v DisplayError) String() string {
 	return _DisplayError_str[_DisplayError_idx[v]:_DisplayError_idx[v+1]]
 }
 
-func dispatchDisplayError(dpy *Display, m Message) error {
-	argObjectId, err := m.ReadObject(dpy, false)
+func dispatchDisplayError(obj Object, m Message) error {
+	argObjectId, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
 	if err != nil {
 		return err
 	}
@@ -505,15 +490,17 @@ func dispatchDisplayError(dpy *Display, m Message) error {
 	if err != nil {
 		return err
 	}
-	return dpy.handleError(argObjectId, argCode, argMessage)
+	obj.GetListener().(*Display).handleError(argObjectId, argCode, argMessage)
+	return nil
 }
 
-func dispatchDisplayDeleteId(dpy *Display, m Message) error {
+func dispatchDisplayDeleteId(obj Object, m Message) error {
 	argId, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	return dpy.handleDeleteId(argId)
+	obj.GetListener().(*Display).handleDeleteId(argId)
+	return nil
 }
 
 // # Asynchronous roundtrip

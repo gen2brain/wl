@@ -49,7 +49,7 @@ func (u *unmarshaler) generateEmpty() {
 
 	// Write the function signature.
 	u.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(obj Object, listener %[1]sListener, m %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
 		u.ctx.WlIdent("Message"),
@@ -57,7 +57,8 @@ func (u *unmarshaler) generateEmpty() {
 
 	// Write and close the function body.
 	u.ctx.Fmt(
-		"listener.%s()\n",
+		"obj.GetListener().(%sListener).%s()\n",
+		ifaceName,
 		eventName,
 	)
 	u.writeEnd()
@@ -70,7 +71,7 @@ func (u *unmarshaler) generate() {
 
 	// Write the function signature.
 	u.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(obj Object, listener %[1]sListener, m %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
 		u.ctx.WlIdent("Message"),
@@ -187,7 +188,8 @@ func (u *unmarshaler) writeUserCall() {
 
 	// Write the method call.
 	u.ctx.Fmt(
-		"listener.%s(%s)\n",
+		"obj.GetListener().(%sListener).%s(%s)\n",
+		pascalCase(u.iface.Name),
 		pascalCase(u.event.Name),
 		strings.Join(args, ","),
 	)

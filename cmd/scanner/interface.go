@@ -43,8 +43,6 @@ func (w *ifaceWriter) Generate() {
 	}
 
 	if w.hasEvents {
-		w.writeDispatcher()
-		w.writeNumFd()
 		w.writeSetListener()
 	}
 
@@ -84,6 +82,51 @@ func (w *ifaceWriter) Generate() {
 	}
 }
 
+// dispatchArray generates and returns Go code for a slice containing all
+// dispatcher functions for the given interface.
+func (w *ifaceWriter) dispatchArray() string {
+	if len(w.iface.Events) == 0 {
+		return "nil"
+	}
+
+	dispatchers := make([]string, 0, len(w.iface.Events))
+	for _, evt := range w.iface.Events {
+		dispatcher := fmt.Sprintf(
+			"dispatch%s%s",
+			pascalCase(w.iface.Name),
+			pascalCase(evt.Name),
+		)
+
+		dispatchers = append(dispatchers, dispatcher)
+	}
+
+	return fmt.Sprintf(
+		"[]%s{%s}",
+		w.ctx.WlIdent("DispatchFunc"),
+		strings.Join(dispatchers, ","),
+	)
+}
+
+// numFdArray generates and returns Go code for a slice containing the number of
+// file descriptors attached to each event.
+func (w *ifaceWriter) numFdArray() string {
+	if len(w.iface.Events) == 0 {
+		return "nil"
+	}
+
+	numFds := make([]string, 0, len(w.iface.Events))
+	for _, evt := range w.iface.Events {
+		n := 0
+		for _, arg := range evt.Args {
+			if arg.Type == meta.TypeFd {
+				n += 1
+			}
+		}
+		numFds = append(numFds, strconv.Itoa(n))
+	}
+	return fmt.Sprintf("[]int{%s}", strings.Join(numFds, ","))
+}
+
 // writeDestructor writes the Destroy method for the given Wayland protocol
 // interface if one is not already defined.
 //
@@ -119,52 +162,6 @@ func (w *ifaceWriter) writeDestructor() {
 			w.ctx.WlIdent("Object"),
 		)
 	}
-}
-
-// writeDispatcher writes the Dispatch method for the given Wayland protocol
-// interface. There must be at least 1 event defined in the interface.
-func (w *ifaceWriter) writeDispatcher() {
-	ifaceName := pascalCase(w.iface.Name)
-
-	// Write an array containing the dispatcher function for each event in the
-	// interface.
-	dispatchers := make([]string, 0, len(w.iface.Events))
-	for _, evt := range w.iface.Events {
-		dispatchers = append(dispatchers, fmt.Sprintf(
-			"dispatch%s%s",
-			ifaceName,
-			pascalCase(evt.Name),
-		))
-	}
-	w.ctx.Fmt(
-		"var _%[1]s_ops = [...]func(%[2]s, %[1]sListener, %[3]s) error{%[4]s}\n\n",
-		ifaceName,
-		w.ctx.WlIdent("Object"),
-		w.ctx.WlIdent("Message"),
-		strings.Join(dispatchers, ","),
-	)
-
-	// Write the method. The Display should have already confirmed that the
-	// opcode is valid by asking for the number of file descriptors.
-	w.ctx.Fmt(
-		`func dispatch%[1]s(obj Object, opcode uint16, m %[2]s) error {
-            l := obj.GetListener()
-            if l == nil {
-                for _, f := range m.fd {
-                    if err := syscall.Close(f); err != nil {
-                        return err
-                    }
-                }
-                return nil
-            }
-
-            return _%[1]s_ops[opcode](obj, l.(%[1]sListener), m)
-        }
-
-        `,
-		ifaceName,
-		w.ctx.WlIdent("Message"),
-	)
 }
 
 // writeDispatcherType writes the listener interface for the given Wayland
@@ -242,17 +239,7 @@ func (w *ifaceWriter) writeErrorStr() {
 func (w *ifaceWriter) writeImpl() {
 	ifaceName := pascalCase(w.iface.Name)
 
-	// Determine which methods exist.
-	var dispatch, errorStr, numFd string
-
-	if w.hasEvents {
-		dispatch = fmt.Sprintf("dispatch%s", ifaceName)
-		numFd = fmt.Sprintf("numFd%s", ifaceName)
-	} else {
-		dispatch = "nil"
-		numFd = "nil"
-	}
-
+	var errorStr string
 	if w.hasError {
 		errorStr = fmt.Sprintf("errorStr%s", ifaceName)
 	} else {
@@ -263,57 +250,19 @@ func (w *ifaceWriter) writeImpl() {
 	w.ctx.Fmt(
 		`// Note: Do not modify this variable.
         var %[1]sInterface = %[2]s{
-            Dispatch: %[3]s,
-            ErrorStr: %[4]s,
+            ErrorStr: %[3]s,
+            Dispatch: %[4]s,
             NumFd: %[5]s,
             Name: "%[6]s_%[7]s",
         }
         `,
 		ifaceName,
 		w.ctx.WlIdent("Interface"),
-		dispatch,
 		errorStr,
-		numFd,
+		w.dispatchArray(),
+		w.numFdArray(),
 		w.ctx.opts.namespace,
 		w.iface.Name,
-	)
-}
-
-// writeNumFd writes the NumFd method for the given Wayland protocol interface.
-// There must be at least 1 event defined in the interface.
-func (w *ifaceWriter) writeNumFd() {
-	ifaceName := pascalCase(w.iface.Name)
-
-	// Write an array containing the number of file descriptors associated with
-	// each event in the interface.
-	numFds := make([]string, 0, len(w.iface.Events))
-	for _, evt := range w.iface.Events {
-		n := 0
-		for _, arg := range evt.Args {
-			if arg.Type == meta.TypeFd {
-				n += 1
-			}
-		}
-		numFds = append(numFds, strconv.Itoa(n))
-	}
-	w.ctx.Fmt(
-		"var _%[1]s_fd = [...]int{%[2]s}\n\n",
-		ifaceName,
-		strings.Join(numFds, ","),
-	)
-
-	// Write the method.
-	w.ctx.Fmt(
-		`func numFd%[1]s(opcode uint16) (int, error) {
-            if opcode > uint16(len(_%[1]s_fd)) {
-                return 0, %[2]s
-            }
-            return _%[1]s_fd[opcode], nil
-        }
-
-        `,
-		ifaceName,
-		w.ctx.WlIdent("ErrInvalidOpcode"),
 	)
 }
 

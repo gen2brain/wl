@@ -41,9 +41,10 @@ func (w *eventWriter) generateEmpty() {
 
 	// Write the function signature.
 	w.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(O Object, M %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(O %[3]s, M %[4]s) error {\n",
 		ifaceName,
 		eventName,
+		w.ctx.WlIdent("Object"),
 		w.ctx.WlIdent("Message"),
 	)
 
@@ -63,9 +64,10 @@ func (w *eventWriter) generate() {
 
 	// Write the function signature.
 	w.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(O Object, M %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(O %[3]s, M %[4]s) error {\n",
 		ifaceName,
 		eventName,
+		w.ctx.WlIdent("Object"),
 		w.ctx.WlIdent("Message"),
 	)
 

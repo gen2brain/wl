@@ -43,9 +43,16 @@ var keywordFixes = map[string]string{
 	"type":        "typ",
 }
 
-// camelCase converts an identifier from snake_case to camelCase.
-func camelCase(str string) string {
-	parts := strings.Split(str, "_")
+// camelCase transforms the given name from snake_case to camelCase and ensures
+// that it does not return a Go keyword (e.g. interface).
+//
+// See [keywordFixes] for the output if name is a Go keyword.
+func camelCase(name string) string {
+	if name, ok := keywordFixes[name]; ok {
+		return name
+	}
+
+	parts := strings.Split(name, "_")
 	for i, part := range parts {
 		firstRune := true
 
@@ -126,15 +133,6 @@ func fixCommentBlock(block string) []string {
 	}
 
 	return lines
-}
-
-// fixKeyword replaces the given string with a slightly modified version if it
-// overlaps with a normal Go keyword, i.e. "interface" -> "iface".
-func fixKeyword(str string) string {
-	if kwFix, ok := keywordFixes[str]; ok {
-		return kwFix
-	}
-	return str
 }
 
 // mapIter iterates over a map with a constant iteration order by sorting its

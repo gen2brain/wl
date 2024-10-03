@@ -33,7 +33,7 @@ func (m *marshaler) Generate() {
 // more than one new_id argument.
 func (m *marshaler) calculateSignature() {
 	for _, arg := range m.req.Args {
-		argName := camelCase(fixKeyword(arg.Name))
+		argName := camelCase(arg.Name)
 		argType := m.ctx.ArgType(m.path.Arg(arg), m.iface, arg)
 
 		// A new_id argument will be converted into a return. Multiple returns
@@ -90,42 +90,42 @@ func (m *marshaler) generate() {
 			if arg.Enum != "" {
 				m.ctx.Fmt(
 					"M.WriteInt(int32(%s))\n",
-					camelCase(fixKeyword(arg.Name)),
+					camelCase(arg.Name),
 				)
 			} else {
 				m.ctx.Fmt(
 					"M.WriteInt(%s)\n",
-					camelCase(fixKeyword(arg.Name)),
+					camelCase(arg.Name),
 				)
 			}
 		case meta.TypeUint:
 			if arg.Enum != "" {
 				m.ctx.Fmt(
 					"M.WriteUint(uint32(%s))\n",
-					camelCase(fixKeyword(arg.Name)),
+					camelCase(arg.Name),
 				)
 			} else {
 				m.ctx.Fmt(
 					"M.WriteUint(%s)\n",
-					camelCase(fixKeyword(arg.Name)),
+					camelCase(arg.Name),
 				)
 			}
 		case meta.TypeFixed:
 			m.ctx.Fmt(
 				"M.WriteFixed(%s)\n",
-				camelCase(fixKeyword(arg.Name)),
+				camelCase(arg.Name),
 			)
 		case meta.TypeString:
 			m.ctx.Fmt(
 				"M.WriteString(%s, %t)\n",
-				camelCase(fixKeyword(arg.Name)),
+				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeObject:
 			m.ctx.Fmt(
 				"M.WriteObject(%s(%s), %t)\n",
 				m.ctx.WlIdent("Object"),
-				camelCase(fixKeyword(arg.Name)),
+				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeNewId:
@@ -133,7 +133,7 @@ func (m *marshaler) generate() {
 				m.ctx.Fmt(
 					"R := M.WriteNewIdDynamic((*%[1]s)(O).GetDisplay(), %[2]s, %[2]sVersion)\n",
 					m.ctx.WlIdent("Object"),
-					camelCase(fixKeyword(arg.Name)),
+					camelCase(arg.Name),
 				)
 			} else {
 				m.ctx.Fmt(
@@ -145,12 +145,12 @@ func (m *marshaler) generate() {
 		case meta.TypeArray:
 			m.ctx.Fmt(
 				"M.WriteArray(%s)\n",
-				camelCase(fixKeyword(arg.Name)),
+				camelCase(arg.Name),
 			)
 		case meta.TypeFd:
 			m.ctx.Fmt(
 				"M.WriteFd(%s)\n",
-				camelCase(fixKeyword(arg.Name)),
+				camelCase(arg.Name),
 			)
 		}
 	}

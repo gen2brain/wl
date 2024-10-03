@@ -7,8 +7,8 @@ import (
 	"github.com/tesselslate/wl/meta"
 )
 
-// marshaler generates efficient code for marshaling Wayland messages.
-type marshaler struct {
+// reqWriter generates efficient code for marshaling Wayland requests.
+type reqWriter struct {
 	ctx    *ctx
 	path   path
 	iface  meta.Interface
@@ -21,9 +21,9 @@ type marshaler struct {
 
 // Generate generates and writes unformatted Go source code to unmarshal the
 // given Wayland protocol request.
-func (m *marshaler) Generate() {
-	m.calculateSignature()
-	m.generate()
+func (w *reqWriter) Generate() {
+	w.calculateSignature()
+	w.generate()
 }
 
 // calculateSignature determines the argument list and return type of the given
@@ -31,124 +31,124 @@ func (m *marshaler) Generate() {
 //
 // calculateSignature will terminate code generation if the given request has
 // more than one new_id argument.
-func (m *marshaler) calculateSignature() {
-	for _, arg := range m.req.Args {
+func (w *reqWriter) calculateSignature() {
+	for _, arg := range w.req.Args {
 		argName := camelCase(arg.Name)
-		argType := m.ctx.ArgType(m.path.Arg(arg), m.iface, arg)
+		argType := w.ctx.ArgType(w.path.Arg(arg), w.iface, arg)
 
 		// A new_id argument will be converted into a return. Multiple returns
 		// are currently unsupported (and libwayland does not support them.)
 		if arg.Type == meta.TypeNewId {
-			if m.retType != "" {
-				fail(m.path, "request cannot have multiple new_id arguments")
+			if w.retType != "" {
+				fail(w.path, "request cannot have multiple new_id arguments")
 			}
-			m.retType = argType
+			w.retType = argType
 
 			// If the new_id argument does not have an interface attached, it
 			// implicitly adds two arguments to the list (the interface name
 			// and version, which are string and uint32, respectively.)
 			if arg.Interface == "" {
-				m.args = append(m.args, fmt.Sprintf(
+				w.args = append(w.args, fmt.Sprintf(
 					"%s *%s",
-					argName, m.ctx.WlIdent("Interface"),
+					argName, w.ctx.WlIdent("Interface"),
 				))
-				m.args = append(m.args, fmt.Sprintf("%sVersion uint32", argName))
+				w.args = append(w.args, fmt.Sprintf("%sVersion uint32", argName))
 			}
 
 			continue
 		}
 
-		m.args = append(m.args, fmt.Sprintf("%s %s", argName, argType))
+		w.args = append(w.args, fmt.Sprintf("%s %s", argName, argType))
 	}
 }
 
 // generate writes code to marshal the given Wayland request.
-func (m *marshaler) generate() {
-	ifaceName := pascalCase(m.iface.Name)
-	reqName := pascalCase(m.req.Name)
+func (w *reqWriter) generate() {
+	ifaceName := pascalCase(w.iface.Name)
+	reqName := pascalCase(w.req.Name)
 
 	// Write the method signature.
-	m.ctx.Fmt(
+	w.ctx.Fmt(
 		"func (O *%[1]s) %[2]s(%[3]s) %[4]s {\n",
 		ifaceName,
 		reqName,
-		strings.Join(m.args, ","),
-		m.retType,
+		strings.Join(w.args, ","),
+		w.retType,
 	)
 
 	// Create the message buffer.
-	m.ctx.Fmt(
+	w.ctx.Fmt(
 		"M := %s(%d)\n",
-		m.ctx.WlIdent("NewMessage"),
-		m.req.NumFds(),
+		w.ctx.WlIdent("NewMessage"),
+		w.req.NumFds(),
 	)
 
 	// Write each argument into the message.
-	for _, arg := range m.req.Args {
+	for _, arg := range w.req.Args {
 		switch arg.Type {
 		case meta.TypeInt:
 			if arg.Enum != "" {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"M.WriteInt(int32(%s))\n",
 					camelCase(arg.Name),
 				)
 			} else {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"M.WriteInt(%s)\n",
 					camelCase(arg.Name),
 				)
 			}
 		case meta.TypeUint:
 			if arg.Enum != "" {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"M.WriteUint(uint32(%s))\n",
 					camelCase(arg.Name),
 				)
 			} else {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"M.WriteUint(%s)\n",
 					camelCase(arg.Name),
 				)
 			}
 		case meta.TypeFixed:
-			m.ctx.Fmt(
+			w.ctx.Fmt(
 				"M.WriteFixed(%s)\n",
 				camelCase(arg.Name),
 			)
 		case meta.TypeString:
-			m.ctx.Fmt(
+			w.ctx.Fmt(
 				"M.WriteString(%s, %t)\n",
 				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeObject:
-			m.ctx.Fmt(
+			w.ctx.Fmt(
 				"M.WriteObject(%s(%s), %t)\n",
-				m.ctx.WlIdent("Object"),
+				w.ctx.WlIdent("Object"),
 				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeNewId:
 			if arg.Interface == "" {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"R := M.WriteNewIdDynamic((*%[1]s)(O).GetDisplay(), %[2]s, %[2]sVersion)\n",
-					m.ctx.WlIdent("Object"),
+					w.ctx.WlIdent("Object"),
 					camelCase(arg.Name),
 				)
 			} else {
-				m.ctx.Fmt(
+				w.ctx.Fmt(
 					"R := M.WriteNewIdStatic(%s(*O), &%sInterface)\n",
-					m.ctx.WlIdent("Object"),
-					m.ctx.Ident(m.path.Arg(arg), arg.Interface),
+					w.ctx.WlIdent("Object"),
+					w.ctx.Ident(w.path.Arg(arg), arg.Interface),
 				)
 			}
 		case meta.TypeArray:
-			m.ctx.Fmt(
+			w.ctx.Fmt(
 				"M.WriteArray(%s)\n",
 				camelCase(arg.Name),
 			)
 		case meta.TypeFd:
-			m.ctx.Fmt(
+			w.ctx.Fmt(
 				"M.WriteFd(%s)\n",
 				camelCase(arg.Name),
 			)
@@ -156,39 +156,39 @@ func (m *marshaler) generate() {
 	}
 
 	// Write the end of the method.
-	m.writeEnd()
+	w.writeEnd()
 }
 
 // writeEnd writes the end of the method body for the given Wayland request.
-func (m *marshaler) writeEnd() {
-	m.ctx.Fmt(
+func (w *reqWriter) writeEnd() {
+	w.ctx.Fmt(
 		"M.WriteHeader((*%s)(O).GetId(), %d)\n",
-		m.ctx.WlIdent("Object"),
-		m.opcode,
+		w.ctx.WlIdent("Object"),
+		w.opcode,
 	)
-	m.ctx.Fmt(
+	w.ctx.Fmt(
 		"(*%s)(O).Enqueue(M)\n",
-		m.ctx.WlIdent("Object"),
+		w.ctx.WlIdent("Object"),
 	)
 
-	if m.req.Type == meta.ReqDestructor {
-		m.ctx.Fmt(
+	if w.req.Type == meta.ReqDestructor {
+		w.ctx.Fmt(
 			"(*%s)(O).Destroy()\n",
-			m.ctx.WlIdent("Object"),
+			w.ctx.WlIdent("Object"),
 		)
 	}
 
-	switch m.retType {
+	switch w.retType {
 	case "":
 		break
-	case m.ctx.WlIdent("Object"):
-		m.ctx.String("return R\n")
+	case w.ctx.WlIdent("Object"):
+		w.ctx.String("return R\n")
 	default:
-		m.ctx.Fmt(
+		w.ctx.Fmt(
 			"return %s(R)\n",
-			m.retType,
+			w.retType,
 		)
 	}
 
-	m.ctx.String("}\n\n")
+	w.ctx.String("}\n\n")
 }

@@ -7,8 +7,8 @@ import (
 	"github.com/tesselslate/wl/meta"
 )
 
-// unmarshaler generates efficient code for unmarshaling Wayland messages.
-type unmarshaler struct {
+// eventWriter generates efficient code for unmarshaling Wayland events.
+type eventWriter struct {
 	ctx   *ctx
 	path  path
 	iface meta.Interface
@@ -20,128 +20,128 @@ type unmarshaler struct {
 //
 // Events with a new_id argument without an attached interface are not supported
 // and will cause code generation to terminate.
-func (u *unmarshaler) Generate() {
-	if len(u.event.Args) == 0 {
-		u.generateEmpty()
+func (w *eventWriter) Generate() {
+	if len(w.event.Args) == 0 {
+		w.generateEmpty()
 		return
 	}
 
-	if len(u.event.Args) == 0 {
-		u.generateEmpty()
+	if len(w.event.Args) == 0 {
+		w.generateEmpty()
 	} else {
-		u.generate()
+		w.generate()
 	}
 }
 
 // generateEmpty generates a stub to dispatch the given Wayland event.
-// generateEmpty should only be used if the message contains no arguments.
-func (u *unmarshaler) generateEmpty() {
-	ifaceName := pascalCase(u.iface.Name)
-	eventName := pascalCase(u.event.Name)
+// generateEmpty must only be used if the message contains no arguments.
+func (w *eventWriter) generateEmpty() {
+	ifaceName := pascalCase(w.iface.Name)
+	eventName := pascalCase(w.event.Name)
 
 	// Write the function signature.
-	u.ctx.Fmt(
+	w.ctx.Fmt(
 		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
-		u.ctx.WlIdent("Message"),
+		w.ctx.WlIdent("Message"),
 	)
 
 	// Write and close the function body.
-	u.ctx.Fmt(
+	w.ctx.Fmt(
 		"obj.GetListener().(%sListener).%s()\n",
 		ifaceName,
 		eventName,
 	)
-	u.writeEnd()
+	w.writeEnd()
 }
 
 // generate writes code to unmarshal the given Wayland event.
-func (u *unmarshaler) generate() {
-	ifaceName := pascalCase(u.iface.Name)
-	eventName := pascalCase(u.event.Name)
+func (w *eventWriter) generate() {
+	ifaceName := pascalCase(w.iface.Name)
+	eventName := pascalCase(w.event.Name)
 
 	// Write the function signature.
-	u.ctx.Fmt(
+	w.ctx.Fmt(
 		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
 		ifaceName,
 		eventName,
-		u.ctx.WlIdent("Message"),
+		w.ctx.WlIdent("Message"),
 	)
 
 	// Extract the arguments from the message buffer.
-	for _, arg := range u.event.Args {
+	for _, arg := range w.event.Args {
 		switch arg.Type {
 		case meta.TypeInt:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadInt()\n",
 				pascalCase(arg.Name),
 			)
 		case meta.TypeUint:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadUint()\n",
 				pascalCase(arg.Name),
 			)
 		case meta.TypeFixed:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadFixed()\n",
 				pascalCase(arg.Name),
 			)
 		case meta.TypeString:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadString(%t)\n",
 				pascalCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeObject:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadObject((*%s)(&obj).GetDisplay(), %t)\n",
 				pascalCase(arg.Name),
-				u.ctx.WlIdent("Object"),
+				w.ctx.WlIdent("Object"),
 				arg.Nullable,
 			)
 		case meta.TypeNewId:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadNewId((%s)(obj), &%sInterface)\n",
 				pascalCase(arg.Name),
-				u.ctx.WlIdent("Object"),
-				u.ctx.Ident(u.path.Arg(arg), arg.Interface),
+				w.ctx.WlIdent("Object"),
+				w.ctx.Ident(w.path.Arg(arg), arg.Interface),
 			)
 		case meta.TypeArray:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s, err := m.ReadArray()\n",
 				pascalCase(arg.Name),
 			)
 		case meta.TypeFd:
-			u.ctx.Fmt(
+			w.ctx.Fmt(
 				"arg%s := m.ReadFd()\n",
 				pascalCase(arg.Name),
 			)
 		}
-		u.ctx.String("if err != nil { return err }\n")
+		w.ctx.String("if err != nil { return err }\n")
 	}
 
 	// Call the user's event handler and close the function body.
-	u.writeUserCall()
-	u.writeEnd()
+	w.writeUserCall()
+	w.writeEnd()
 }
 
 // writeEnd writes the end of the function body for a Wayland event dispatcher.
 // If the event is a destructor, then the target object is destroyed.
-func (u *unmarshaler) writeEnd() {
-	if u.event.Type == meta.ReqDestructor {
-		u.ctx.String("obj.Destroy()\n")
+func (w *eventWriter) writeEnd() {
+	if w.event.Type == meta.ReqDestructor {
+		w.ctx.String("obj.Destroy()\n")
 	}
-	u.ctx.String("return nil\n}\n\n")
+	w.ctx.String("return nil\n}\n\n")
 }
 
 // writeUserCall generates code to call the user's event handler for the given
 // event.
-func (u *unmarshaler) writeUserCall() {
+func (w *eventWriter) writeUserCall() {
 	// Write each argument. Some arguments will need to be casted to a different
 	// type.
-	args := make([]string, 0, len(u.event.Args))
-	for _, arg := range u.event.Args {
+	args := make([]string, 0, len(w.event.Args))
+	for _, arg := range w.event.Args {
 		argName := fmt.Sprintf("arg%s", pascalCase(arg.Name))
 
 		switch arg.Type {
@@ -155,7 +155,7 @@ func (u *unmarshaler) writeUserCall() {
 
 			casted := fmt.Sprintf(
 				"%s(%s)",
-				u.ctx.IdentEnum(u.path, u.iface, arg),
+				w.ctx.IdentEnum(w.path, w.iface, arg),
 				argName,
 			)
 			args = append(args, casted)
@@ -169,7 +169,7 @@ func (u *unmarshaler) writeUserCall() {
 
 			casted := fmt.Sprintf(
 				"%s(%s)",
-				u.ctx.Ident(u.path.Arg(arg), arg.Interface),
+				w.ctx.Ident(w.path.Arg(arg), arg.Interface),
 				argName,
 			)
 			args = append(args, casted)
@@ -179,10 +179,10 @@ func (u *unmarshaler) writeUserCall() {
 	}
 
 	// Write the method call.
-	u.ctx.Fmt(
+	w.ctx.Fmt(
 		"obj.GetListener().(%sListener).%s(%s)\n",
-		pascalCase(u.iface.Name),
-		pascalCase(u.event.Name),
+		pascalCase(w.iface.Name),
+		pascalCase(w.event.Name),
 		strings.Join(args, ","),
 	)
 }

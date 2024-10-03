@@ -58,7 +58,7 @@ func (w *ifaceWriter) Generate() {
 	}
 
 	for _, evt := range w.iface.Events {
-		u := unmarshaler{
+		u := eventWriter{
 			ctx:   w.ctx,
 			path:  w.path.Event(evt),
 			iface: w.iface,
@@ -69,7 +69,7 @@ func (w *ifaceWriter) Generate() {
 	}
 
 	for op, req := range w.iface.Requests {
-		m := marshaler{
+		m := reqWriter{
 			ctx:    w.ctx,
 			path:   w.path.Request(req),
 			iface:  w.iface,

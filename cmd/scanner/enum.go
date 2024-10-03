@@ -68,7 +68,7 @@ func (w *enumWriter) writeEntries() {
 	}
 
 	// Close the const block.
-	w.ctx.String(")\n")
+	w.ctx.String(")\n\n")
 }
 
 // writeStringer writes an implementation of [fmt.Stringer] for the given
@@ -141,7 +141,7 @@ func (w *enumWriter) writeStringerCont() {
 	}
 	indices = append(indices, builder.Len())
 	w.ctx.Fmt(
-		"const _%s_str = \"%s\"\n\n",
+		"const str%s = \"%s\"\n\n",
 		typeName,
 		builder.String(),
 	)
@@ -154,7 +154,7 @@ func (w *enumWriter) writeStringerCont() {
 		indicesStr = append(indicesStr, strconv.Itoa(index))
 	}
 	w.ctx.Fmt(
-		"var _%s_idx = [...]%s{%s}\n\n",
+		"var idx%s = [...]%s{%s}\n\n",
 		typeName,
 		w.smallestType(builder.Len()),
 		strings.Join(indicesStr, ","),
@@ -163,10 +163,10 @@ func (w *enumWriter) writeStringerCont() {
 	// Write the String method to implement fmt.Stringer.
 	w.ctx.Fmt(
 		`func (v %[1]s) String() string {
-            if v < 0 || v >= %[1]s(len(_%[1]s_idx)-1) {
+            if v < 0 || v >= %[1]s(len(idx%[1]s)-1) {
                 return fmt.Sprintf("%[1]s(%%d)", v)
             }
-            return _%[1]s_str[_%[1]s_idx[v]:_%[1]s_idx[v+1]]
+            return str%[1]s[idx%[1]s[v]:idx%[1]s[v+1]]
         }
 
         `,
@@ -196,7 +196,7 @@ func (w *enumWriter) writeStringerDiscont() {
 		builder.WriteString(entry.Name)
 	}
 	w.ctx.Fmt(
-		"const _%s_str = \"%s\"\n\n",
+		"const str%s = \"%s\"\n\n",
 		typeName,
 		builder.String(),
 	)
@@ -206,7 +206,7 @@ func (w *enumWriter) writeStringerDiscont() {
 	indicesStr := make([]string, 0, len(w.enum.Entries))
 	mapIter(indices, func(value string, index index) {
 		indicesStr = append(indicesStr, fmt.Sprintf(
-			"%s: _%s_str[%d:%d]",
+			"%s: str%s[%d:%d]",
 			value,
 			typeName,
 			index.pos,
@@ -214,7 +214,7 @@ func (w *enumWriter) writeStringerDiscont() {
 		))
 	})
 	w.ctx.Fmt(
-		"var _%[1]s_map = map[%[1]s]string{%[2]s}\n\n",
+		"var map%s = map[%[1]s]string{%[2]s}\n\n",
 		typeName,
 		strings.Join(indicesStr, ","),
 	)
@@ -222,7 +222,7 @@ func (w *enumWriter) writeStringerDiscont() {
 	// Write the String method to implement fmt.Stringer.
 	w.ctx.Fmt(
 		`func (v %[1]s) String() string {
-            if str, ok := _%[1]s_map[v]; ok {
+            if str, ok := map%[1]s[v]; ok {
                 return str
             }
             return fmt.Sprintf("%[1]s(%%d)", v)

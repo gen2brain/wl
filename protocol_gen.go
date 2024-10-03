@@ -101,29 +101,29 @@ func (o *Registry) SetListener(listener RegistryListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchRegistryGlobal(obj Object, m Message) error {
-	argName, err := m.ReadUint()
+func dispatchRegistryGlobal(O Object, M Message) error {
+	name, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argInterface, err := m.ReadString(false)
+	iface, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	argVersion, err := m.ReadUint()
+	version, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(RegistryListener).Global(argName, argInterface, argVersion)
+	O.GetListener().(RegistryListener).Global(name, iface, version)
 	return nil
 }
 
-func dispatchRegistryGlobalRemove(obj Object, m Message) error {
-	argName, err := m.ReadUint()
+func dispatchRegistryGlobalRemove(O Object, M Message) error {
+	name, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(RegistryListener).GlobalRemove(argName)
+	O.GetListener().(RegistryListener).GlobalRemove(name)
 	return nil
 }
 
@@ -131,12 +131,13 @@ func dispatchRegistryGlobalRemove(obj Object, m Message) error {
 //
 // Binds a new, client-created object to the server using the
 // specified name as the identifier.
-func (O *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
+func (S *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(name)
-	R := M.WriteNewIdDynamic((*Object)(O).GetDisplay(), id, idVersion)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdDynamic(O.GetDisplay(), id, idVersion)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return R
 }
 
@@ -175,13 +176,13 @@ func (o *Callback) SetListener(listener CallbackListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchCallbackDone(obj Object, m Message) error {
-	argCallbackData, err := m.ReadUint()
+func dispatchCallbackDone(O Object, M Message) error {
+	callbackData, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(CallbackListener).Done(argCallbackData)
-	obj.Destroy()
+	O.GetListener().(CallbackListener).Done(callbackData)
+	O.Destroy()
 	return nil
 }
 
@@ -208,22 +209,24 @@ func (o *Compositor) Destroy() {
 // # Create new surface
 //
 // Ask the compositor to create a new surface.
-func (O *Compositor) CreateSurface() Surface {
+func (S *Compositor) CreateSurface() Surface {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &SurfaceInterface)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &SurfaceInterface)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return Surface(R)
 }
 
 // # Create new region
 //
 // Ask the compositor to create a new region.
-func (O *Compositor) CreateRegion() Region {
+func (S *Compositor) CreateRegion() Region {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &RegionInterface)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &RegionInterface)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 	return Region(R)
 }
 
@@ -259,16 +262,17 @@ var ShmPoolInterface = Interface{
 // A buffer will keep a reference to the pool it was created from
 // so it is valid to destroy the pool immediately after creating
 // a buffer from it.
-func (O *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
+func (S *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &BufferInterface)
+	R := M.WriteNewIdStatic(*O, &BufferInterface)
 	M.WriteInt(offset)
 	M.WriteInt(width)
 	M.WriteInt(height)
 	M.WriteInt(stride)
 	M.WriteUint(uint32(format))
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return Buffer(R)
 }
 
@@ -279,11 +283,12 @@ func (O *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride i
 // The mmapped memory will be released when all
 // buffers that have been created from this pool
 // are gone.
-func (O *ShmPool) Destroy() {
+func (S *ShmPool) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Change the size of the pool mapping
@@ -298,11 +303,12 @@ func (O *ShmPool) Destroy() {
 // file descriptor passed at creation time. It is the client's
 // responsibility to ensure that the file is at least as big as
 // the new pool size.
-func (O *ShmPool) Resize(size int32) {
+func (S *ShmPool) Resize(size int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(size)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Shared memory support
@@ -520,12 +526,12 @@ func (v ShmFormat) String() string {
 	return fmt.Sprintf("ShmFormat(%d)", v)
 }
 
-func dispatchShmFormat(obj Object, m Message) error {
-	argFormat, err := m.ReadUint()
+func dispatchShmFormat(O Object, M Message) error {
+	format, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(ShmListener).Format(ShmFormat(argFormat))
+	O.GetListener().(ShmListener).Format(ShmFormat(format))
 	return nil
 }
 
@@ -536,13 +542,14 @@ func dispatchShmFormat(obj Object, m Message) error {
 // The pool can be used to create shared memory based buffer
 // objects.  The server will mmap size bytes of the passed file
 // descriptor, to use as backing memory for the pool.
-func (O *Shm) CreatePool(fd int, size int32) ShmPool {
+func (S *Shm) CreatePool(fd int, size int32) ShmPool {
+	O := (*Object)(S)
 	M := NewMessage(1)
-	R := M.WriteNewIdStatic(Object(*O), &ShmPoolInterface)
+	R := M.WriteNewIdStatic(*O, &ShmPoolInterface)
 	M.WriteFd(fd)
 	M.WriteInt(size)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return ShmPool(R)
 }
 
@@ -552,11 +559,12 @@ func (O *Shm) CreatePool(fd int, size int32) ShmPool {
 // use the shm object anymore.
 //
 // Objects created via this interface remain unaffected.
-func (O *Shm) Release() {
+func (S *Shm) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Content for a wl_surface
@@ -610,8 +618,8 @@ func (o *Buffer) SetListener(listener BufferListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchBufferRelease(obj Object, m Message) error {
-	obj.GetListener().(BufferListener).Release()
+func dispatchBufferRelease(O Object, M Message) error {
+	O.GetListener().(BufferListener).Release()
 	return nil
 }
 
@@ -621,11 +629,12 @@ func dispatchBufferRelease(obj Object, m Message) error {
 // storage is defined by the buffer factory interface.
 //
 // For possible side-effects to a surface, see wl_surface.attach.
-func (O *Buffer) Destroy() {
+func (S *Buffer) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Offer to transfer data
@@ -731,30 +740,30 @@ func (v DataOfferError) String() string {
 	return strDataOfferError[idxDataOfferError[v]:idxDataOfferError[v+1]]
 }
 
-func dispatchDataOfferOffer(obj Object, m Message) error {
-	argMimeType, err := m.ReadString(false)
+func dispatchDataOfferOffer(O Object, M Message) error {
+	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataOfferListener).Offer(argMimeType)
+	O.GetListener().(DataOfferListener).Offer(mimeType)
 	return nil
 }
 
-func dispatchDataOfferSourceActions(obj Object, m Message) error {
-	argSourceActions, err := m.ReadUint()
+func dispatchDataOfferSourceActions(O Object, M Message) error {
+	sourceActions, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataOfferListener).SourceActions(DataDeviceManagerDndAction(argSourceActions))
+	O.GetListener().(DataOfferListener).SourceActions(DataDeviceManagerDndAction(sourceActions))
 	return nil
 }
 
-func dispatchDataOfferAction(obj Object, m Message) error {
-	argDndAction, err := m.ReadUint()
+func dispatchDataOfferAction(O Object, M Message) error {
+	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataOfferListener).Action(DataDeviceManagerDndAction(argDndAction))
+	O.GetListener().(DataOfferListener).Action(DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -774,12 +783,13 @@ func dispatchDataOfferAction(obj Object, m Message) error {
 // will be cancelled and the corresponding drag source will receive
 // wl_data_source.cancelled. Clients may still use this event in
 // conjunction with wl_data_source.action for feedback.
-func (O *DataOffer) Accept(serial uint32, mimeType string) {
+func (S *DataOffer) Accept(serial uint32, mimeType string) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(serial)
 	M.WriteString(mimeType, true)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 }
 
 // # Request that the data is transferred
@@ -799,22 +809,24 @@ func (O *DataOffer) Accept(serial uint32, mimeType string) {
 // both before and after wl_data_device.drop. Drag-and-drop destination
 // clients may preemptively fetch data or examine it more closely to
 // determine acceptance.
-func (O *DataOffer) Receive(mimeType string, fd int) {
+func (S *DataOffer) Receive(mimeType string, fd int) {
+	O := (*Object)(S)
 	M := NewMessage(1)
 	M.WriteString(mimeType, false)
 	M.WriteFd(fd)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Destroy data offer
 //
 // Destroy the data offer.
-func (O *DataOffer) Destroy() {
+func (S *DataOffer) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # The offer will no longer be used
@@ -833,10 +845,11 @@ func (O *DataOffer) Destroy() {
 //
 // If wl_data_offer.finish request is received for a non drag and drop
 // operation, the invalid_finish protocol error is raised.
-func (O *DataOffer) Finish() {
+func (S *DataOffer) Finish() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 3)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 3)
+	O.Enqueue(M)
 }
 
 // # Set the available/preferred drag-and-drop actions
@@ -872,12 +885,13 @@ func (O *DataOffer) Finish() {
 //
 // This request can only be made on drag-and-drop offers, a protocol error
 // will be raised otherwise.
-func (O *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredAction DataDeviceManagerDndAction) {
+func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredAction DataDeviceManagerDndAction) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(uint32(dndActions))
 	M.WriteUint(uint32(preferredAction))
-	M.WriteHeader((*Object)(O).GetId(), 4)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 4)
+	O.Enqueue(M)
 }
 
 // # Offer to transfer data
@@ -1017,49 +1031,49 @@ func (v DataSourceError) String() string {
 	return strDataSourceError[idxDataSourceError[v]:idxDataSourceError[v+1]]
 }
 
-func dispatchDataSourceTarget(obj Object, m Message) error {
-	argMimeType, err := m.ReadString(true)
+func dispatchDataSourceTarget(O Object, M Message) error {
+	mimeType, err := M.ReadString(true)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataSourceListener).Target(argMimeType)
+	O.GetListener().(DataSourceListener).Target(mimeType)
 	return nil
 }
 
-func dispatchDataSourceSend(obj Object, m Message) error {
-	argMimeType, err := m.ReadString(false)
+func dispatchDataSourceSend(O Object, M Message) error {
+	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	argFd := m.ReadFd()
+	fd := M.ReadFd()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataSourceListener).Send(argMimeType, argFd)
+	O.GetListener().(DataSourceListener).Send(mimeType, fd)
 	return nil
 }
 
-func dispatchDataSourceCancelled(obj Object, m Message) error {
-	obj.GetListener().(DataSourceListener).Cancelled()
+func dispatchDataSourceCancelled(O Object, M Message) error {
+	O.GetListener().(DataSourceListener).Cancelled()
 	return nil
 }
 
-func dispatchDataSourceDndDropPerformed(obj Object, m Message) error {
-	obj.GetListener().(DataSourceListener).DndDropPerformed()
+func dispatchDataSourceDndDropPerformed(O Object, M Message) error {
+	O.GetListener().(DataSourceListener).DndDropPerformed()
 	return nil
 }
 
-func dispatchDataSourceDndFinished(obj Object, m Message) error {
-	obj.GetListener().(DataSourceListener).DndFinished()
+func dispatchDataSourceDndFinished(O Object, M Message) error {
+	O.GetListener().(DataSourceListener).DndFinished()
 	return nil
 }
 
-func dispatchDataSourceAction(obj Object, m Message) error {
-	argDndAction, err := m.ReadUint()
+func dispatchDataSourceAction(O Object, M Message) error {
+	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataSourceListener).Action(DataDeviceManagerDndAction(argDndAction))
+	O.GetListener().(DataSourceListener).Action(DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -1068,21 +1082,23 @@ func dispatchDataSourceAction(obj Object, m Message) error {
 // This request adds a mime type to the set of mime types
 // advertised to targets.  Can be called several times to offer
 // multiple types.
-func (O *DataSource) Offer(mimeType string) {
+func (S *DataSource) Offer(mimeType string) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteString(mimeType, false)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 }
 
 // # Destroy the data source
 //
 // Destroy the data source.
-func (O *DataSource) Destroy() {
+func (S *DataSource) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Set the available drag-and-drop actions
@@ -1100,11 +1116,12 @@ func (O *DataSource) Destroy() {
 // used in drag-and-drop, so it must be performed before
 // wl_data_device.start_drag. Attempting to use the source other than
 // for drag-and-drop will raise a protocol error.
-func (O *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
+func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(uint32(dndActions))
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Data transfer device
@@ -1221,73 +1238,73 @@ func (v DataDeviceError) String() string {
 	return strDataDeviceError[idxDataDeviceError[v]:idxDataDeviceError[v+1]]
 }
 
-func dispatchDataDeviceDataOffer(obj Object, m Message) error {
-	argId, err := m.ReadNewId((Object)(obj), &DataOfferInterface)
+func dispatchDataDeviceDataOffer(O Object, M Message) error {
+	id, err := M.ReadNewId(O, &DataOfferInterface)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataDeviceListener).DataOffer(DataOffer(argId))
+	O.GetListener().(DataDeviceListener).DataOffer(DataOffer(id))
 	return nil
 }
 
-func dispatchDataDeviceEnter(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchDataDeviceEnter(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	argX, err := m.ReadFixed()
+	x, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argY, err := m.ReadFixed()
+	y, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argId, err := m.ReadObject((*Object)(&obj).GetDisplay(), true)
+	id, err := M.ReadObject(O.GetDisplay(), true)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataDeviceListener).Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
+	O.GetListener().(DataDeviceListener).Enter(serial, Surface(surface), x, y, DataOffer(id))
 	return nil
 }
 
-func dispatchDataDeviceLeave(obj Object, m Message) error {
-	obj.GetListener().(DataDeviceListener).Leave()
+func dispatchDataDeviceLeave(O Object, M Message) error {
+	O.GetListener().(DataDeviceListener).Leave()
 	return nil
 }
 
-func dispatchDataDeviceMotion(obj Object, m Message) error {
-	argTime, err := m.ReadUint()
+func dispatchDataDeviceMotion(O Object, M Message) error {
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argX, err := m.ReadFixed()
+	x, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argY, err := m.ReadFixed()
+	y, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataDeviceListener).Motion(argTime, argX, argY)
+	O.GetListener().(DataDeviceListener).Motion(time, x, y)
 	return nil
 }
 
-func dispatchDataDeviceDrop(obj Object, m Message) error {
-	obj.GetListener().(DataDeviceListener).Drop()
+func dispatchDataDeviceDrop(O Object, M Message) error {
+	O.GetListener().(DataDeviceListener).Drop()
 	return nil
 }
 
-func dispatchDataDeviceSelection(obj Object, m Message) error {
-	argId, err := m.ReadObject((*Object)(&obj).GetDisplay(), true)
+func dispatchDataDeviceSelection(O Object, M Message) error {
+	id, err := M.ReadObject(O.GetDisplay(), true)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(DataDeviceListener).Selection(DataOffer(argId))
+	O.GetListener().(DataDeviceListener).Selection(DataOffer(id))
 	return nil
 }
 
@@ -1322,14 +1339,15 @@ func dispatchDataDeviceSelection(obj Object, m Message) error {
 // The given source may not be used in any further set_selection or
 // start_drag requests. Attempting to reuse a previously-used source
 // may send a used_source error.
-func (O *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, serial uint32) {
+func (S *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, serial uint32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(source), true)
 	M.WriteObject(Object(origin), false)
 	M.WriteObject(Object(icon), true)
 	M.WriteUint(serial)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 }
 
 // # Copy data to the selection
@@ -1342,22 +1360,24 @@ func (O *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, 
 // The given source may not be used in any further set_selection or
 // start_drag requests. Attempting to reuse a previously-used source
 // may send a used_source error.
-func (O *DataDevice) SetSelection(source DataSource, serial uint32) {
+func (S *DataDevice) SetSelection(source DataSource, serial uint32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(source), true)
 	M.WriteUint(serial)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Destroy data device
 //
 // This request destroys the data device.
-func (O *DataDevice) Release() {
+func (S *DataDevice) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Data transfer interface
@@ -1428,23 +1448,25 @@ func (v DataDeviceManagerDndAction) String() string {
 // # Create a new data source
 //
 // Create a new data source.
-func (O *DataDeviceManager) CreateDataSource() DataSource {
+func (S *DataDeviceManager) CreateDataSource() DataSource {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &DataSourceInterface)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &DataSourceInterface)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return DataSource(R)
 }
 
 // # Create a new data device
 //
 // Create a new data device for a given seat.
-func (O *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
+func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &DataDeviceInterface)
+	R := M.WriteNewIdStatic(*O, &DataDeviceInterface)
 	M.WriteObject(Object(seat), false)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 	return DataDevice(R)
 }
 
@@ -1502,12 +1524,13 @@ func (v ShellError) String() string {
 // already has another role, it raises a protocol error.
 //
 // Only one shell surface can be associated with a given surface.
-func (O *Shell) GetShellSurface(surface Surface) ShellSurface {
+func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &ShellSurfaceInterface)
+	R := M.WriteNewIdStatic(*O, &ShellSurfaceInterface)
 	M.WriteObject(Object(surface), false)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return ShellSurface(R)
 }
 
@@ -1644,34 +1667,34 @@ func (v ShellSurfaceFullscreenMethod) String() string {
 	return strShellSurfaceFullscreenMethod[idxShellSurfaceFullscreenMethod[v]:idxShellSurfaceFullscreenMethod[v+1]]
 }
 
-func dispatchShellSurfacePing(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchShellSurfacePing(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(ShellSurfaceListener).Ping(argSerial)
+	O.GetListener().(ShellSurfaceListener).Ping(serial)
 	return nil
 }
 
-func dispatchShellSurfaceConfigure(obj Object, m Message) error {
-	argEdges, err := m.ReadUint()
+func dispatchShellSurfaceConfigure(O Object, M Message) error {
+	edges, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argWidth, err := m.ReadInt()
+	width, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argHeight, err := m.ReadInt()
+	height, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(ShellSurfaceListener).Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
+	O.GetListener().(ShellSurfaceListener).Configure(ShellSurfaceResize(edges), width, height)
 	return nil
 }
 
-func dispatchShellSurfacePopupDone(obj Object, m Message) error {
-	obj.GetListener().(ShellSurfaceListener).PopupDone()
+func dispatchShellSurfacePopupDone(O Object, M Message) error {
+	O.GetListener().(ShellSurfaceListener).PopupDone()
 	return nil
 }
 
@@ -1679,11 +1702,12 @@ func dispatchShellSurfacePopupDone(obj Object, m Message) error {
 //
 // A client must respond to a ping event with a pong request or
 // the client may be deemed unresponsive.
-func (O *ShellSurface) Pong(serial uint32) {
+func (S *ShellSurface) Pong(serial uint32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(serial)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 }
 
 // # Start an interactive move
@@ -1693,12 +1717,13 @@ func (O *ShellSurface) Pong(serial uint32) {
 // This request must be used in response to a button press event.
 // The server may ignore move requests depending on the state of
 // the surface (e.g. fullscreen or maximized).
-func (O *ShellSurface) Move(seat Seat, serial uint32) {
+func (S *ShellSurface) Move(seat Seat, serial uint32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(seat), false)
 	M.WriteUint(serial)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Start an interactive resize
@@ -1708,13 +1733,14 @@ func (O *ShellSurface) Move(seat Seat, serial uint32) {
 // This request must be used in response to a button press event.
 // The server may ignore resize requests depending on the state of
 // the surface (e.g. fullscreen or maximized).
-func (O *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize) {
+func (S *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(seat), false)
 	M.WriteUint(serial)
 	M.WriteUint(uint32(edges))
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Make the surface a toplevel surface
@@ -1722,10 +1748,11 @@ func (O *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize
 // Map the surface as a toplevel surface.
 //
 // A toplevel surface is not fullscreen, maximized or transient.
-func (O *ShellSurface) SetToplevel() {
+func (S *ShellSurface) SetToplevel() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 3)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 3)
+	O.Enqueue(M)
 }
 
 // # Make the surface a transient surface
@@ -1737,14 +1764,15 @@ func (O *ShellSurface) SetToplevel() {
 // parent surface, in surface-local coordinates.
 //
 // The flags argument controls details of the transient behaviour.
-func (O *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+func (S *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(parent), false)
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteUint(uint32(flags))
-	M.WriteHeader((*Object)(O).GetId(), 4)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 4)
+	O.Enqueue(M)
 }
 
 // # Make the surface a fullscreen surface
@@ -1782,13 +1810,14 @@ func (O *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags Shel
 // The compositor must reply to this request with a configure event
 // with the dimensions for the output on which the surface will
 // be made fullscreen.
-func (O *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framerate uint32, output Output) {
+func (S *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framerate uint32, output Output) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(uint32(method))
 	M.WriteUint(framerate)
 	M.WriteObject(Object(output), true)
-	M.WriteHeader((*Object)(O).GetId(), 5)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 5)
+	O.Enqueue(M)
 }
 
 // # Make the surface a popup surface
@@ -1812,7 +1841,8 @@ func (O *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framer
 // The x and y arguments specify the location of the upper left
 // corner of the surface relative to the upper left corner of the
 // parent surface, in surface-local coordinates.
-func (O *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+func (S *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(seat), false)
 	M.WriteUint(serial)
@@ -1820,8 +1850,8 @@ func (O *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int3
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteUint(uint32(flags))
-	M.WriteHeader((*Object)(O).GetId(), 6)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 6)
+	O.Enqueue(M)
 }
 
 // # Make the surface a maximized surface
@@ -1844,11 +1874,12 @@ func (O *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int3
 // fullscreen shell surface.
 //
 // The details depend on the compositor implementation.
-func (O *ShellSurface) SetMaximized(output Output) {
+func (S *ShellSurface) SetMaximized(output Output) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(output), true)
-	M.WriteHeader((*Object)(O).GetId(), 7)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 7)
+	O.Enqueue(M)
 }
 
 // # Set surface title
@@ -1860,11 +1891,12 @@ func (O *ShellSurface) SetMaximized(output Output) {
 // compositor.
 //
 // The string must be encoded in UTF-8.
-func (O *ShellSurface) SetTitle(title string) {
+func (S *ShellSurface) SetTitle(title string) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteString(title, false)
-	M.WriteHeader((*Object)(O).GetId(), 8)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 8)
+	O.Enqueue(M)
 }
 
 // # Set surface class
@@ -1875,11 +1907,12 @@ func (O *ShellSurface) SetTitle(title string) {
 // to which the surface belongs. A common convention is to use the
 // file name (or the full path if it is a non-standard location) of
 // the application's .desktop file as the class.
-func (O *ShellSurface) SetClass(class string) {
+func (S *ShellSurface) SetClass(class string) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteString(class, false)
-	M.WriteHeader((*Object)(O).GetId(), 9)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 9)
+	O.Enqueue(M)
 }
 
 // # An onscreen surface
@@ -2023,50 +2056,51 @@ func (v SurfaceError) String() string {
 	return strSurfaceError[idxSurfaceError[v]:idxSurfaceError[v+1]]
 }
 
-func dispatchSurfaceEnter(obj Object, m Message) error {
-	argOutput, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+func dispatchSurfaceEnter(O Object, M Message) error {
+	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SurfaceListener).Enter(Output(argOutput))
+	O.GetListener().(SurfaceListener).Enter(Output(output))
 	return nil
 }
 
-func dispatchSurfaceLeave(obj Object, m Message) error {
-	argOutput, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+func dispatchSurfaceLeave(O Object, M Message) error {
+	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SurfaceListener).Leave(Output(argOutput))
+	O.GetListener().(SurfaceListener).Leave(Output(output))
 	return nil
 }
 
-func dispatchSurfacePreferredBufferScale(obj Object, m Message) error {
-	argFactor, err := m.ReadInt()
+func dispatchSurfacePreferredBufferScale(O Object, M Message) error {
+	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SurfaceListener).PreferredBufferScale(argFactor)
+	O.GetListener().(SurfaceListener).PreferredBufferScale(factor)
 	return nil
 }
 
-func dispatchSurfacePreferredBufferTransform(obj Object, m Message) error {
-	argTransform, err := m.ReadUint()
+func dispatchSurfacePreferredBufferTransform(O Object, M Message) error {
+	transform, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SurfaceListener).PreferredBufferTransform(OutputTransform(argTransform))
+	O.GetListener().(SurfaceListener).PreferredBufferTransform(OutputTransform(transform))
 	return nil
 }
 
 // # Delete surface
 //
 // Deletes the surface and invalidates its object ID.
-func (O *Surface) Destroy() {
+func (S *Surface) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Set the surface contents
@@ -2135,13 +2169,14 @@ func (O *Surface) Destroy() {
 // maximise compatibility should not destroy pending buffers and should
 // ensure that they explicitly remove content from surfaces, even after
 // destroying buffers.
-func (O *Surface) Attach(buffer Buffer, x int32, y int32) {
+func (S *Surface) Attach(buffer Buffer, x int32, y int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(buffer), true)
 	M.WriteInt(x)
 	M.WriteInt(y)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Mark part of the surface damaged
@@ -2167,14 +2202,15 @@ func (O *Surface) Attach(buffer Buffer, x int32, y int32) {
 // Note! New clients should not use this request. Instead damage can be
 // posted with wl_surface.damage_buffer which uses buffer coordinates
 // instead of surface coordinates.
-func (O *Surface) Damage(x int32, y int32, width int32, height int32) {
+func (S *Surface) Damage(x int32, y int32, width int32, height int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteInt(width)
 	M.WriteInt(height)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Request a frame throttling hint
@@ -2211,11 +2247,12 @@ func (O *Surface) Damage(x int32, y int32, width int32, height int32) {
 //
 // The callback_data passed in the callback is the current time, in
 // milliseconds, with an undefined base.
-func (O *Surface) Frame() Callback {
+func (S *Surface) Frame() Callback {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &CallbackInterface)
-	M.WriteHeader((*Object)(O).GetId(), 3)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &CallbackInterface)
+	M.WriteHeader(O.GetId(), 3)
+	O.Enqueue(M)
 	return Callback(R)
 }
 
@@ -2245,11 +2282,12 @@ func (O *Surface) Frame() Callback {
 // opaque region has copy semantics, and the wl_region object can be
 // destroyed immediately. A NULL wl_region causes the pending opaque
 // region to be set to empty.
-func (O *Surface) SetOpaqueRegion(region Region) {
+func (S *Surface) SetOpaqueRegion(region Region) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(region), true)
-	M.WriteHeader((*Object)(O).GetId(), 4)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 4)
+	O.Enqueue(M)
 }
 
 // # Set input region
@@ -2276,11 +2314,12 @@ func (O *Surface) SetOpaqueRegion(region Region) {
 // has copy semantics, and the wl_region object can be destroyed
 // immediately. A NULL wl_region causes the input region to be set
 // to infinite.
-func (O *Surface) SetInputRegion(region Region) {
+func (S *Surface) SetInputRegion(region Region) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(region), true)
-	M.WriteHeader((*Object)(O).GetId(), 5)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 5)
+	O.Enqueue(M)
 }
 
 // # Commit pending surface state
@@ -2304,10 +2343,11 @@ func (O *Surface) SetInputRegion(region Region) {
 // to affect double-buffered state.
 //
 // Other interfaces may add further double-buffered surface state.
-func (O *Surface) Commit() {
+func (S *Surface) Commit() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 6)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 6)
+	O.Enqueue(M)
 }
 
 // # Sets the buffer transformation
@@ -2343,11 +2383,12 @@ func (O *Surface) Commit() {
 // If transform is not one of the values from the
 // wl_output.transform enum the invalid_transform protocol error
 // is raised.
-func (O *Surface) SetBufferTransform(transform OutputTransform) {
+func (S *Surface) SetBufferTransform(transform OutputTransform) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(int32(transform))
-	M.WriteHeader((*Object)(O).GetId(), 7)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 7)
+	O.Enqueue(M)
 }
 
 // # Sets the buffer scaling factor
@@ -2375,11 +2416,12 @@ func (O *Surface) SetBufferTransform(transform OutputTransform) {
 //
 // If scale is not greater than 0 the invalid_scale protocol error is
 // raised.
-func (O *Surface) SetBufferScale(scale int32) {
+func (S *Surface) SetBufferScale(scale int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(scale)
-	M.WriteHeader((*Object)(O).GetId(), 8)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 8)
+	O.Enqueue(M)
 }
 
 // # Mark part of the surface damaged using buffer coordinates
@@ -2416,14 +2458,15 @@ func (O *Surface) SetBufferScale(scale int32) {
 // kinds of damage into account will have to accumulate damage from the
 // two requests separately and only transform from one to the other
 // after receiving the wl_surface.commit.
-func (O *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
+func (S *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteInt(width)
 	M.WriteInt(height)
-	M.WriteHeader((*Object)(O).GetId(), 9)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 9)
+	O.Enqueue(M)
 }
 
 // # Set the surface contents offset
@@ -2440,12 +2483,13 @@ func (O *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
 // This request is semantically equivalent to and the replaces the x and y
 // arguments in the wl_surface.attach request in wl_surface versions prior
 // to 5. See wl_surface.attach for details.
-func (O *Surface) Offset(x int32, y int32) {
+func (S *Surface) Offset(x int32, y int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
-	M.WriteHeader((*Object)(O).GetId(), 10)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 10)
+	O.Enqueue(M)
 }
 
 // # Group of input devices
@@ -2560,21 +2604,21 @@ func (v SeatError) String() string {
 	return strSeatError[idxSeatError[v]:idxSeatError[v+1]]
 }
 
-func dispatchSeatCapabilities(obj Object, m Message) error {
-	argCapabilities, err := m.ReadUint()
+func dispatchSeatCapabilities(O Object, M Message) error {
+	capabilities, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SeatListener).Capabilities(SeatCapability(argCapabilities))
+	O.GetListener().(SeatListener).Capabilities(SeatCapability(capabilities))
 	return nil
 }
 
-func dispatchSeatName(obj Object, m Message) error {
-	argName, err := m.ReadString(false)
+func dispatchSeatName(O Object, M Message) error {
+	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(SeatListener).Name(argName)
+	O.GetListener().(SeatListener).Name(name)
 	return nil
 }
 
@@ -2588,11 +2632,12 @@ func dispatchSeatName(obj Object, m Message) error {
 // It is a protocol violation to issue this request on a seat that has
 // never had the pointer capability. The missing_capability error will
 // be sent in this case.
-func (O *Seat) GetPointer() Pointer {
+func (S *Seat) GetPointer() Pointer {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &PointerInterface)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &PointerInterface)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 	return Pointer(R)
 }
 
@@ -2606,11 +2651,12 @@ func (O *Seat) GetPointer() Pointer {
 // It is a protocol violation to issue this request on a seat that has
 // never had the keyboard capability. The missing_capability error will
 // be sent in this case.
-func (O *Seat) GetKeyboard() Keyboard {
+func (S *Seat) GetKeyboard() Keyboard {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &KeyboardInterface)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &KeyboardInterface)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 	return Keyboard(R)
 }
 
@@ -2624,11 +2670,12 @@ func (O *Seat) GetKeyboard() Keyboard {
 // It is a protocol violation to issue this request on a seat that has
 // never had the touch capability. The missing_capability error will
 // be sent in this case.
-func (O *Seat) GetTouch() Touch {
+func (S *Seat) GetTouch() Touch {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &TouchInterface)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	R := M.WriteNewIdStatic(*O, &TouchInterface)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 	return Touch(R)
 }
 
@@ -2636,11 +2683,12 @@ func (O *Seat) GetTouch() Touch {
 //
 // Using this request a client can tell the server that it is not going to
 // use the seat object anymore.
-func (O *Seat) Release() {
+func (S *Seat) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 3)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 3)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Pointer input device
@@ -3044,158 +3092,158 @@ func (v PointerAxisRelativeDirection) String() string {
 	return strPointerAxisRelativeDirection[idxPointerAxisRelativeDirection[v]:idxPointerAxisRelativeDirection[v+1]]
 }
 
-func dispatchPointerEnter(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchPointerEnter(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	argSurfaceX, err := m.ReadFixed()
+	surfaceX, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argSurfaceY, err := m.ReadFixed()
+	surfaceY, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
+	O.GetListener().(PointerListener).Enter(serial, Surface(surface), surfaceX, surfaceY)
 	return nil
 }
 
-func dispatchPointerLeave(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchPointerLeave(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).Leave(argSerial, Surface(argSurface))
+	O.GetListener().(PointerListener).Leave(serial, Surface(surface))
 	return nil
 }
 
-func dispatchPointerMotion(obj Object, m Message) error {
-	argTime, err := m.ReadUint()
+func dispatchPointerMotion(O Object, M Message) error {
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurfaceX, err := m.ReadFixed()
+	surfaceX, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argSurfaceY, err := m.ReadFixed()
+	surfaceY, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).Motion(argTime, argSurfaceX, argSurfaceY)
+	O.GetListener().(PointerListener).Motion(time, surfaceX, surfaceY)
 	return nil
 }
 
-func dispatchPointerButton(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchPointerButton(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argTime, err := m.ReadUint()
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argButton, err := m.ReadUint()
+	button, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argState, err := m.ReadUint()
+	state, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).Button(argSerial, argTime, argButton, PointerButtonState(argState))
+	O.GetListener().(PointerListener).Button(serial, time, button, PointerButtonState(state))
 	return nil
 }
 
-func dispatchPointerAxis(obj Object, m Message) error {
-	argTime, err := m.ReadUint()
+func dispatchPointerAxis(O Object, M Message) error {
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argAxis, err := m.ReadUint()
+	axis, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argValue, err := m.ReadFixed()
+	value, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).Axis(argTime, PointerAxis(argAxis), argValue)
+	O.GetListener().(PointerListener).Axis(time, PointerAxis(axis), value)
 	return nil
 }
 
-func dispatchPointerFrame(obj Object, m Message) error {
-	obj.GetListener().(PointerListener).Frame()
+func dispatchPointerFrame(O Object, M Message) error {
+	O.GetListener().(PointerListener).Frame()
 	return nil
 }
 
-func dispatchPointerAxisSource(obj Object, m Message) error {
-	argAxisSource, err := m.ReadUint()
+func dispatchPointerAxisSource(O Object, M Message) error {
+	axisSource, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).AxisSource(PointerAxisSource(argAxisSource))
+	O.GetListener().(PointerListener).AxisSource(PointerAxisSource(axisSource))
 	return nil
 }
 
-func dispatchPointerAxisStop(obj Object, m Message) error {
-	argTime, err := m.ReadUint()
+func dispatchPointerAxisStop(O Object, M Message) error {
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argAxis, err := m.ReadUint()
+	axis, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).AxisStop(argTime, PointerAxis(argAxis))
+	O.GetListener().(PointerListener).AxisStop(time, PointerAxis(axis))
 	return nil
 }
 
-func dispatchPointerAxisDiscrete(obj Object, m Message) error {
-	argAxis, err := m.ReadUint()
+func dispatchPointerAxisDiscrete(O Object, M Message) error {
+	axis, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argDiscrete, err := m.ReadInt()
+	discrete, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).AxisDiscrete(PointerAxis(argAxis), argDiscrete)
+	O.GetListener().(PointerListener).AxisDiscrete(PointerAxis(axis), discrete)
 	return nil
 }
 
-func dispatchPointerAxisValue120(obj Object, m Message) error {
-	argAxis, err := m.ReadUint()
+func dispatchPointerAxisValue120(O Object, M Message) error {
+	axis, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argValue120, err := m.ReadInt()
+	value120, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).AxisValue120(PointerAxis(argAxis), argValue120)
+	O.GetListener().(PointerListener).AxisValue120(PointerAxis(axis), value120)
 	return nil
 }
 
-func dispatchPointerAxisRelativeDirection(obj Object, m Message) error {
-	argAxis, err := m.ReadUint()
+func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
+	axis, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argDirection, err := m.ReadUint()
+	direction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(PointerListener).AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
+	O.GetListener().(PointerListener).AxisRelativeDirection(PointerAxis(axis), PointerAxisRelativeDirection(direction))
 	return nil
 }
 
@@ -3234,14 +3282,15 @@ func dispatchPointerAxisRelativeDirection(obj Object, m Message) error {
 // The serial parameter must match the latest wl_pointer.enter
 // serial number sent to the client. Otherwise the request will be
 // ignored.
-func (O *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hotspotY int32) {
+func (S *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hotspotY int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteUint(serial)
 	M.WriteObject(Object(surface), true)
 	M.WriteInt(hotspotX)
 	M.WriteInt(hotspotY)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
 }
 
 // # Release the pointer object
@@ -3251,11 +3300,12 @@ func (O *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hots
 //
 // This request destroys the pointer proxy object, so clients must not call
 // wl_pointer_destroy() after using this request.
-func (O *Pointer) Release() {
+func (S *Pointer) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Keyboard input device
@@ -3426,118 +3476,119 @@ func (v KeyboardKeyState) String() string {
 	return strKeyboardKeyState[idxKeyboardKeyState[v]:idxKeyboardKeyState[v+1]]
 }
 
-func dispatchKeyboardKeymap(obj Object, m Message) error {
-	argFormat, err := m.ReadUint()
+func dispatchKeyboardKeymap(O Object, M Message) error {
+	format, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argFd := m.ReadFd()
+	fd := M.ReadFd()
 	if err != nil {
 		return err
 	}
-	argSize, err := m.ReadUint()
+	size, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
+	O.GetListener().(KeyboardListener).Keymap(KeyboardKeymapFormat(format), fd, size)
 	return nil
 }
 
-func dispatchKeyboardEnter(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchKeyboardEnter(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	argKeys, err := m.ReadArray()
+	keys, err := M.ReadArray()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).Enter(argSerial, Surface(argSurface), argKeys)
+	O.GetListener().(KeyboardListener).Enter(serial, Surface(surface), keys)
 	return nil
 }
 
-func dispatchKeyboardLeave(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchKeyboardLeave(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).Leave(argSerial, Surface(argSurface))
+	O.GetListener().(KeyboardListener).Leave(serial, Surface(surface))
 	return nil
 }
 
-func dispatchKeyboardKey(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchKeyboardKey(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argTime, err := m.ReadUint()
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argKey, err := m.ReadUint()
+	key, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argState, err := m.ReadUint()
+	state, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
+	O.GetListener().(KeyboardListener).Key(serial, time, key, KeyboardKeyState(state))
 	return nil
 }
 
-func dispatchKeyboardModifiers(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchKeyboardModifiers(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argModsDepressed, err := m.ReadUint()
+	modsDepressed, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argModsLatched, err := m.ReadUint()
+	modsLatched, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argModsLocked, err := m.ReadUint()
+	modsLocked, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argGroup, err := m.ReadUint()
+	group, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
+	O.GetListener().(KeyboardListener).Modifiers(serial, modsDepressed, modsLatched, modsLocked, group)
 	return nil
 }
 
-func dispatchKeyboardRepeatInfo(obj Object, m Message) error {
-	argRate, err := m.ReadInt()
+func dispatchKeyboardRepeatInfo(O Object, M Message) error {
+	rate, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argDelay, err := m.ReadInt()
+	delay, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(KeyboardListener).RepeatInfo(argRate, argDelay)
+	O.GetListener().(KeyboardListener).RepeatInfo(rate, delay)
 	return nil
 }
 
 // Release the keyboard object
-func (O *Keyboard) Release() {
+func (S *Keyboard) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Touchscreen input device
@@ -3668,119 +3719,120 @@ func (o *Touch) SetListener(listener TouchListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchTouchDown(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchTouchDown(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argTime, err := m.ReadUint()
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argSurface, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+	surface, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	argId, err := m.ReadInt()
+	id, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argX, err := m.ReadFixed()
+	x, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argY, err := m.ReadFixed()
+	y, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(TouchListener).Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
+	O.GetListener().(TouchListener).Down(serial, time, Surface(surface), id, x, y)
 	return nil
 }
 
-func dispatchTouchUp(obj Object, m Message) error {
-	argSerial, err := m.ReadUint()
+func dispatchTouchUp(O Object, M Message) error {
+	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argTime, err := m.ReadUint()
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argId, err := m.ReadInt()
+	id, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(TouchListener).Up(argSerial, argTime, argId)
+	O.GetListener().(TouchListener).Up(serial, time, id)
 	return nil
 }
 
-func dispatchTouchMotion(obj Object, m Message) error {
-	argTime, err := m.ReadUint()
+func dispatchTouchMotion(O Object, M Message) error {
+	time, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argId, err := m.ReadInt()
+	id, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argX, err := m.ReadFixed()
+	x, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argY, err := m.ReadFixed()
+	y, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(TouchListener).Motion(argTime, argId, argX, argY)
+	O.GetListener().(TouchListener).Motion(time, id, x, y)
 	return nil
 }
 
-func dispatchTouchFrame(obj Object, m Message) error {
-	obj.GetListener().(TouchListener).Frame()
+func dispatchTouchFrame(O Object, M Message) error {
+	O.GetListener().(TouchListener).Frame()
 	return nil
 }
 
-func dispatchTouchCancel(obj Object, m Message) error {
-	obj.GetListener().(TouchListener).Cancel()
+func dispatchTouchCancel(O Object, M Message) error {
+	O.GetListener().(TouchListener).Cancel()
 	return nil
 }
 
-func dispatchTouchShape(obj Object, m Message) error {
-	argId, err := m.ReadInt()
+func dispatchTouchShape(O Object, M Message) error {
+	id, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argMajor, err := m.ReadFixed()
+	major, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	argMinor, err := m.ReadFixed()
+	minor, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(TouchListener).Shape(argId, argMajor, argMinor)
+	O.GetListener().(TouchListener).Shape(id, major, minor)
 	return nil
 }
 
-func dispatchTouchOrientation(obj Object, m Message) error {
-	argId, err := m.ReadInt()
+func dispatchTouchOrientation(O Object, M Message) error {
+	id, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argOrientation, err := m.ReadFixed()
+	orientation, err := M.ReadFixed()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(TouchListener).Orientation(argId, argOrientation)
+	O.GetListener().(TouchListener).Orientation(id, orientation)
 	return nil
 }
 
 // Release the touch object
-func (O *Touch) Release() {
+func (S *Touch) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Compositor output region
@@ -4028,93 +4080,93 @@ func (v OutputMode) String() string {
 	return fmt.Sprintf("OutputMode(%x)", uint32(v))
 }
 
-func dispatchOutputGeometry(obj Object, m Message) error {
-	argX, err := m.ReadInt()
+func dispatchOutputGeometry(O Object, M Message) error {
+	x, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argY, err := m.ReadInt()
+	y, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argPhysicalWidth, err := m.ReadInt()
+	physicalWidth, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argPhysicalHeight, err := m.ReadInt()
+	physicalHeight, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argSubpixel, err := m.ReadInt()
+	subpixel, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argMake, err := m.ReadString(false)
+	make, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	argModel, err := m.ReadString(false)
+	model, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	argTransform, err := m.ReadInt()
+	transform, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(OutputListener).Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
+	O.GetListener().(OutputListener).Geometry(x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
 	return nil
 }
 
-func dispatchOutputMode(obj Object, m Message) error {
-	argFlags, err := m.ReadUint()
+func dispatchOutputMode(O Object, M Message) error {
+	flags, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argWidth, err := m.ReadInt()
+	width, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argHeight, err := m.ReadInt()
+	height, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	argRefresh, err := m.ReadInt()
+	refresh, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(OutputListener).Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
+	O.GetListener().(OutputListener).Mode(OutputMode(flags), width, height, refresh)
 	return nil
 }
 
-func dispatchOutputDone(obj Object, m Message) error {
-	obj.GetListener().(OutputListener).Done()
+func dispatchOutputDone(O Object, M Message) error {
+	O.GetListener().(OutputListener).Done()
 	return nil
 }
 
-func dispatchOutputScale(obj Object, m Message) error {
-	argFactor, err := m.ReadInt()
+func dispatchOutputScale(O Object, M Message) error {
+	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(OutputListener).Scale(argFactor)
+	O.GetListener().(OutputListener).Scale(factor)
 	return nil
 }
 
-func dispatchOutputName(obj Object, m Message) error {
-	argName, err := m.ReadString(false)
+func dispatchOutputName(O Object, M Message) error {
+	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(OutputListener).Name(argName)
+	O.GetListener().(OutputListener).Name(name)
 	return nil
 }
 
-func dispatchOutputDescription(obj Object, m Message) error {
-	argDescription, err := m.ReadString(false)
+func dispatchOutputDescription(O Object, M Message) error {
+	description, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(OutputListener).Description(argDescription)
+	O.GetListener().(OutputListener).Description(description)
 	return nil
 }
 
@@ -4122,11 +4174,12 @@ func dispatchOutputDescription(obj Object, m Message) error {
 //
 // Using this request a client can tell the server that it is not going to
 // use the output object anymore.
-func (O *Output) Release() {
+func (S *Output) Release() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Region interface
@@ -4148,37 +4201,40 @@ var RegionInterface = Interface{
 // # Destroy region
 //
 // Destroy the region.  This will invalidate the object ID.
-func (O *Region) Destroy() {
+func (S *Region) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Add rectangle to region
 //
 // Add the specified rectangle to the region.
-func (O *Region) Add(x int32, y int32, width int32, height int32) {
+func (S *Region) Add(x int32, y int32, width int32, height int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteInt(width)
 	M.WriteInt(height)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Subtract rectangle from region
 //
 // Subtract the specified rectangle from the region.
-func (O *Region) Subtract(x int32, y int32, width int32, height int32) {
+func (S *Region) Subtract(x int32, y int32, width int32, height int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
 	M.WriteInt(width)
 	M.WriteInt(height)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Sub-surface compositing
@@ -4239,11 +4295,12 @@ func (v SubcompositorError) String() string {
 // Informs the server that the client will not be using this
 // protocol object anymore. This does not affect any other
 // objects, wl_subsurface objects included.
-func (O *Subcompositor) Destroy() {
+func (S *Subcompositor) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Give a surface the role sub-surface
@@ -4267,13 +4324,14 @@ func (O *Subcompositor) Destroy() {
 //
 // This request modifies the behaviour of wl_surface.commit request on
 // the sub-surface, see the documentation on wl_subsurface interface.
-func (O *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
+func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(Object(*O), &SubsurfaceInterface)
+	R := M.WriteNewIdStatic(*O, &SubsurfaceInterface)
 	M.WriteObject(Object(surface), false)
 	M.WriteObject(Object(parent), false)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 	return Subsurface(R)
 }
 
@@ -4368,11 +4426,12 @@ func (v SubsurfaceError) String() string {
 // that was turned into a sub-surface with a
 // wl_subcompositor.get_subsurface request. The wl_surface's association
 // to the parent is deleted. The wl_surface is unmapped immediately.
-func (O *Subsurface) Destroy() {
+func (S *Subsurface) Destroy() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 0)
-	(*Object)(O).Enqueue(M)
-	(*Object)(O).Destroy()
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+	O.Destroy()
 }
 
 // # Reposition the sub-surface
@@ -4391,12 +4450,13 @@ func (O *Subsurface) Destroy() {
 // replaces the scheduled position from any previous request.
 //
 // The initial position is 0, 0.
-func (O *Subsurface) SetPosition(x int32, y int32) {
+func (S *Subsurface) SetPosition(x int32, y int32) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteInt(x)
 	M.WriteInt(y)
-	M.WriteHeader((*Object)(O).GetId(), 1)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
 }
 
 // # Restack the sub-surface
@@ -4414,22 +4474,24 @@ func (O *Subsurface) SetPosition(x int32, y int32) {
 //
 // A new sub-surface is initially added as the top-most in the stack
 // of its siblings and parent.
-func (O *Subsurface) PlaceAbove(sibling Surface) {
+func (S *Subsurface) PlaceAbove(sibling Surface) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(sibling), false)
-	M.WriteHeader((*Object)(O).GetId(), 2)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
 }
 
 // # Restack the sub-surface
 //
 // The sub-surface is placed just below the reference surface.
 // See wl_subsurface.place_above.
-func (O *Subsurface) PlaceBelow(sibling Surface) {
+func (S *Subsurface) PlaceBelow(sibling Surface) {
+	O := (*Object)(S)
 	M := NewMessage(0)
 	M.WriteObject(Object(sibling), false)
-	M.WriteHeader((*Object)(O).GetId(), 3)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 3)
+	O.Enqueue(M)
 }
 
 // # Set sub-surface to synchronized mode
@@ -4447,10 +4509,11 @@ func (O *Subsurface) PlaceBelow(sibling Surface) {
 // parent surface commits do not (re-)apply old state.
 //
 // See wl_subsurface for the recursive effect of this mode.
-func (O *Subsurface) SetSync() {
+func (S *Subsurface) SetSync() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 4)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 4)
+	O.Enqueue(M)
 }
 
 // # Set sub-surface to desynchronized mode
@@ -4474,8 +4537,9 @@ func (O *Subsurface) SetSync() {
 //
 // If a surface's parent surface behaves as desynchronized, then
 // the cached state is applied on set_desync.
-func (O *Subsurface) SetDesync() {
+func (S *Subsurface) SetDesync() {
+	O := (*Object)(S)
 	M := NewMessage(0)
-	M.WriteHeader((*Object)(O).GetId(), 5)
-	(*Object)(O).Enqueue(M)
+	M.WriteHeader(O.GetId(), 5)
+	O.Enqueue(M)
 }

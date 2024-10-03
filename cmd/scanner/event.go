@@ -41,7 +41,7 @@ func (w *eventWriter) generateEmpty() {
 
 	// Write the function signature.
 	w.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(O Object, M %[3]s) error {\n",
 		ifaceName,
 		eventName,
 		w.ctx.WlIdent("Message"),
@@ -49,7 +49,7 @@ func (w *eventWriter) generateEmpty() {
 
 	// Write and close the function body.
 	w.ctx.Fmt(
-		"obj.GetListener().(%sListener).%s()\n",
+		"O.GetListener().(%sListener).%s()\n",
 		ifaceName,
 		eventName,
 	)
@@ -63,7 +63,7 @@ func (w *eventWriter) generate() {
 
 	// Write the function signature.
 	w.ctx.Fmt(
-		"func dispatch%[1]s%[2]s(obj Object, m %[3]s) error {\n",
+		"func dispatch%[1]s%[2]s(O Object, M %[3]s) error {\n",
 		ifaceName,
 		eventName,
 		w.ctx.WlIdent("Message"),
@@ -74,48 +74,46 @@ func (w *eventWriter) generate() {
 		switch arg.Type {
 		case meta.TypeInt:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadInt()\n",
-				pascalCase(arg.Name),
+				"%s, err := M.ReadInt()\n",
+				camelCase(arg.Name),
 			)
 		case meta.TypeUint:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadUint()\n",
-				pascalCase(arg.Name),
+				"%s, err := M.ReadUint()\n",
+				camelCase(arg.Name),
 			)
 		case meta.TypeFixed:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadFixed()\n",
-				pascalCase(arg.Name),
+				"%s, err := M.ReadFixed()\n",
+				camelCase(arg.Name),
 			)
 		case meta.TypeString:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadString(%t)\n",
-				pascalCase(arg.Name),
+				"%s, err := M.ReadString(%t)\n",
+				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeObject:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadObject((*%s)(&obj).GetDisplay(), %t)\n",
-				pascalCase(arg.Name),
-				w.ctx.WlIdent("Object"),
+				"%s, err := M.ReadObject(O.GetDisplay(), %t)\n",
+				camelCase(arg.Name),
 				arg.Nullable,
 			)
 		case meta.TypeNewId:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadNewId((%s)(obj), &%sInterface)\n",
-				pascalCase(arg.Name),
-				w.ctx.WlIdent("Object"),
+				"%s, err := M.ReadNewId(O, &%sInterface)\n",
+				camelCase(arg.Name),
 				w.ctx.Ident(w.path.Arg(arg), arg.Interface),
 			)
 		case meta.TypeArray:
 			w.ctx.Fmt(
-				"arg%s, err := m.ReadArray()\n",
-				pascalCase(arg.Name),
+				"%s, err := M.ReadArray()\n",
+				camelCase(arg.Name),
 			)
 		case meta.TypeFd:
 			w.ctx.Fmt(
-				"arg%s := m.ReadFd()\n",
-				pascalCase(arg.Name),
+				"%s := M.ReadFd()\n",
+				camelCase(arg.Name),
 			)
 		}
 		w.ctx.String("if err != nil { return err }\n")
@@ -130,7 +128,7 @@ func (w *eventWriter) generate() {
 // If the event is a destructor, then the target object is destroyed.
 func (w *eventWriter) writeEnd() {
 	if w.event.Type == meta.ReqDestructor {
-		w.ctx.String("obj.Destroy()\n")
+		w.ctx.String("O.Destroy()\n")
 	}
 	w.ctx.String("return nil\n}\n\n")
 }
@@ -142,7 +140,7 @@ func (w *eventWriter) writeUserCall() {
 	// type.
 	args := make([]string, 0, len(w.event.Args))
 	for _, arg := range w.event.Args {
-		argName := fmt.Sprintf("arg%s", pascalCase(arg.Name))
+		argName := camelCase(arg.Name)
 
 		switch arg.Type {
 		case meta.TypeInt, meta.TypeUint:
@@ -180,7 +178,7 @@ func (w *eventWriter) writeUserCall() {
 
 	// Write the method call.
 	w.ctx.Fmt(
-		"obj.GetListener().(%sListener).%s(%s)\n",
+		"O.GetListener().(%sListener).%s(%s)\n",
 		pascalCase(w.iface.Name),
 		pascalCase(w.event.Name),
 		strings.Join(args, ","),

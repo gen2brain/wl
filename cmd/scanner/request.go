@@ -69,11 +69,17 @@ func (w *reqWriter) generate() {
 
 	// Write the method signature.
 	w.ctx.Fmt(
-		"func (O *%[1]s) %[2]s(%[3]s) %[4]s {\n",
+		"func (S *%[1]s) %[2]s(%[3]s) %[4]s {\n",
 		ifaceName,
 		reqName,
 		strings.Join(w.args, ","),
 		w.retType,
+	)
+
+	// Cast the receiver into a *wl.Object.
+	w.ctx.Fmt(
+		"O := (*%s)(S)\n",
+		w.ctx.WlIdent("Object"),
 	)
 
 	// Create the message buffer.
@@ -131,14 +137,12 @@ func (w *reqWriter) generate() {
 		case meta.TypeNewId:
 			if arg.Interface == "" {
 				w.ctx.Fmt(
-					"R := M.WriteNewIdDynamic((*%[1]s)(O).GetDisplay(), %[2]s, %[2]sVersion)\n",
-					w.ctx.WlIdent("Object"),
+					"R := M.WriteNewIdDynamic(O.GetDisplay(), %[1]s, %[1]sVersion)\n",
 					camelCase(arg.Name),
 				)
 			} else {
 				w.ctx.Fmt(
-					"R := M.WriteNewIdStatic(%s(*O), &%sInterface)\n",
-					w.ctx.WlIdent("Object"),
+					"R := M.WriteNewIdStatic(*O, &%sInterface)\n",
 					w.ctx.Ident(w.path.Arg(arg), arg.Interface),
 				)
 			}
@@ -162,19 +166,16 @@ func (w *reqWriter) generate() {
 // writeEnd writes the end of the method body for the given Wayland request.
 func (w *reqWriter) writeEnd() {
 	w.ctx.Fmt(
-		"M.WriteHeader((*%s)(O).GetId(), %d)\n",
-		w.ctx.WlIdent("Object"),
+		"M.WriteHeader(O.GetId(), %d)\n",
 		w.opcode,
 	)
 	w.ctx.Fmt(
-		"(*%s)(O).Enqueue(M)\n",
-		w.ctx.WlIdent("Object"),
+		"O.Enqueue(M)\n",
 	)
 
 	if w.req.Type == meta.ReqDestructor {
 		w.ctx.Fmt(
-			"(*%s)(O).Destroy()\n",
-			w.ctx.WlIdent("Object"),
+			"O.Destroy()\n",
 		)
 	}
 

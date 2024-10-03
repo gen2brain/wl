@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	_ "embed"
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"os"
@@ -13,17 +16,34 @@ import (
 // genOptions contains various user-specified options which control how code is
 // generated for a given Wayland protocol.
 type genOptions struct {
-	namespace string          // The namespace (package name) to use
-	ignores   map[string]bool // Code generation blacklist
+	namespace string            // The namespace (package name) to use
+	ignores   map[string]bool   // Code generation blacklist
+	imports   map[string]string // Namespace -> import path
 }
+
+//go:embed imports.csv
+var defaultImportCsv []byte
 
 func main() {
 	// Read in command line arguments.
-	var ignores, namespace, output string
+	var ignores, imports, namespace, output string
 
 	flag.StringVar(&ignores, "ignore", "", "interfaces to avoid code generation for")
+	flag.StringVar(&imports, "imports", "", "path to imports CSV file")
 	flag.StringVar(&namespace, "namespace", "wl", "namespace for wayland protocol objects")
 	flag.StringVar(&output, "out", "", "output go file")
+
+	var importsData []byte
+	if imports == "" {
+		importsData = defaultImportCsv
+	} else {
+		data, err := os.ReadFile(imports)
+		if err != nil {
+			fmt.Println("Read imports file:", err)
+			os.Exit(1)
+		}
+		importsData = data
+	}
 
 	flag.Parse()
 	args := flag.Args()
@@ -37,6 +57,7 @@ func main() {
 	opts := genOptions{
 		namespace: namespace,
 		ignores:   processIgnores(ignores),
+		imports:   processImports(importsData),
 	}
 
 	// Determine the output file.
@@ -96,4 +117,25 @@ func processIgnores(str string) map[string]bool {
 	}
 
 	return ignores
+}
+
+// processImports reads and processes the `-imports` command line option to
+// determine which namespaces are available and can be imported from.
+func processImports(data []byte) map[string]string {
+	r := csv.NewReader(bytes.NewBuffer(data))
+	records, err := r.ReadAll()
+	if err != nil {
+		fmt.Println("Parse imports CSV:", err)
+		os.Exit(1)
+	}
+
+	imports := make(map[string]string)
+	for _, record := range records {
+		if len(record) != 2 {
+			fmt.Println("Invalid imports CSV record:", record)
+			os.Exit(1)
+		}
+		imports[record[0]] = record[1]
+	}
+	return imports
 }

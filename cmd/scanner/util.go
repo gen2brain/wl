@@ -109,7 +109,7 @@ func fixCommentBlock(block string) []string {
 	lines := strings.Split(strings.ReplaceAll(block, "\t", ""), "\n")
 
 	// Remove the first line if it is blank.
-	if len(lines) == 0 {
+	if len(lines) <= 1 {
 		return nil
 	}
 	if strings.TrimSpace(lines[0]) == "" {
@@ -117,7 +117,7 @@ func fixCommentBlock(block string) []string {
 	}
 
 	// Remove the last line if it is blank.
-	if len(lines) == 0 {
+	if len(lines) <= 1 {
 		return nil
 	}
 	if strings.TrimSpace(lines[len(lines)-1]) == "" {

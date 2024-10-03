@@ -20,15 +20,12 @@ var errNewIdNoIface = errors.New("new_id without interface in arg")
 // protocol.
 func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 	ctx := ctx{
-		buf:   bytes.Buffer{},
-		proto: proto,
-		opts:  opts,
+		buf:     bytes.Buffer{},
+		proto:   proto,
+		opts:    opts,
+		imports: make(map[string]bool),
 	}
 	path := newPath(proto)
-
-	// Write the header for the source file (copyright, doc comment, package.)
-	writeCopyright(&ctx)
-	writePackage(&ctx)
 
 	// Write code for each interface in the protocol. Strip out the namespace
 	// from each interface's name.
@@ -53,7 +50,14 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 		w.Generate()
 	}
 
-	src, err := format.Source(ctx.buf.Bytes())
+	// Write the header for the source file (copyright, doc comment, package.)
+	pkgBuf := bytes.Buffer{}
+	writeCopyright(&pkgBuf, proto.Copyright)
+	writePackage(&pkgBuf, ctx)
+
+	pkgBuf.Write(ctx.buf.Bytes())
+
+	src, err := format.Source(pkgBuf.Bytes())
 	if err != nil {
 		return ctx.buf.Bytes(), fmt.Errorf("format source: %w", err)
 	}
@@ -62,15 +66,17 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 
 // writeCopyright writes the copyright notice of a Wayland protocol to the top
 // of a Go source file.
-func writeCopyright(ctx *ctx) {
-	lines := fixCommentBlock(ctx.proto.Copyright)
+func writeCopyright(b *bytes.Buffer, copyright string) {
+	lines := fixCommentBlock(copyright)
 	for _, line := range lines {
-		ctx.Fmt("// %s\n", line)
+		b.WriteString("// ")
+		b.WriteString(line)
+		b.WriteByte('\n')
 	}
 
 	// Include a newline after the comment so that it cannot be interpreted as
 	// a doc comment for the package.
-	ctx.Byte('\n')
+	b.WriteByte('\n')
 }
 
 // writeDescription writes a Go doc comment containing text from the given
@@ -124,24 +130,30 @@ func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
 
 // writePackage writes the package header for the given Wayland protocol, as
 // well as all of the necessary imports for the generated code.
-func writePackage(ctx *ctx) {
-	var imports = [...]string{
-		"fmt",
-		"syscall",
+func writePackage(b *bytes.Buffer, ctx ctx) {
+	b.WriteString(fmt.Sprintf("package %s\n\n", ctx.opts.namespace))
+
+	var imports []string
+	for namespace := range ctx.imports {
+		pkg, ok := ctx.opts.imports[namespace]
+		if !ok {
+			fail("no import path for namespace", namespace)
+		}
+		imports = append(imports, pkg)
 	}
 
-	ctx.Fmt("package %s\n\n", ctx.opts.namespace)
-
-	ctx.String("import (\n")
+	b.WriteString("import (\n")
+	b.WriteString("\"fmt\"\n")
+	b.WriteString("\"syscall\"\n\n")
 	for _, pkg := range imports {
 		if pkg == "" {
-			ctx.Byte('\n')
+			b.WriteByte('\n')
 		} else {
-			ctx.Fmt("\"%s\"\n", pkg)
+			b.WriteString(fmt.Sprintf("\"%s\"\n", pkg))
 		}
 	}
-	ctx.String(")\n\n")
+	b.WriteString(")\n\n")
 
-	ctx.String("var _ = fmt.Errorf\n")
-	ctx.String("var _ = syscall.Close\n\n")
+	b.WriteString("var _ = fmt.Errorf\n")
+	b.WriteString("var _ = syscall.Close\n\n")
 }

@@ -11,9 +11,10 @@ import (
 // ctx contains all shared state used during code generation for a given
 // Wayland protocol.
 type ctx struct {
-	buf   bytes.Buffer
-	proto meta.Protocol
-	opts  genOptions
+	buf     bytes.Buffer
+	proto   meta.Protocol
+	opts    genOptions
+	imports map[string]bool
 }
 
 // path contains the "path" for which code is currently being generated (i.e.
@@ -90,6 +91,7 @@ func (c *ctx) Ident(path path, ident string) string {
 	if namespace == c.opts.namespace {
 		return pascalCase(parts)
 	} else {
+		c.imports[namespace] = true
 		return namespace + "." + pascalCase(parts)
 	}
 }
@@ -118,6 +120,7 @@ func (c *ctx) IdentEnum(path path, iface meta.Interface, arg meta.Arg) string {
 // a no-op, otherwise, the identifier is prefixed with `wl.`
 func (c *ctx) WlIdent(ident string) string {
 	if c.opts.namespace != "wl" {
+		c.imports["wl"] = true
 		return "wl." + ident
 	} else {
 		return ident

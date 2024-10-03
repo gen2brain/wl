@@ -118,7 +118,10 @@ func (w *eventWriter) generate() {
 				camelCase(arg.Name),
 			)
 		}
-		w.ctx.String("if err != nil { return err }\n")
+
+		if arg.Type != meta.TypeFd {
+			w.ctx.String("if err != nil { return err }\n")
+		}
 	}
 
 	// Call the user's event handler and close the function body.

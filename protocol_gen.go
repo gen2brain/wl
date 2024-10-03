@@ -84,9 +84,9 @@ type RegistryListener interface {
 
 // Note: Do not modify this variable.
 var RegistryInterface = Interface{
-	Dispatch: dispatchRegistry,
 	ErrorStr: nil,
-	NumFd:    numFdRegistry,
+	Dispatch: []DispatchFunc{dispatchRegistryGlobal, dispatchRegistryGlobalRemove},
+	NumFd:    []int{0, 0},
 	Name:     "wl_registry",
 }
 
@@ -95,38 +95,13 @@ func (o *Registry) Destroy() {
 	(*Object)(o).Destroy()
 }
 
-var _Registry_ops = [...]func(Object, RegistryListener, Message) error{dispatchRegistryGlobal, dispatchRegistryGlobalRemove}
-
-func dispatchRegistry(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Registry_ops[opcode](obj, l.(RegistryListener), m)
-}
-
-var _Registry_fd = [...]int{0, 0}
-
-func numFdRegistry(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Registry_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Registry_fd[opcode], nil
-}
-
 // SetListener sets the event listener for the Registry. Overwriting an existing
 // listener is illegal and will result in a panic.
 func (o *Registry) SetListener(listener RegistryListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchRegistryGlobal(obj Object, listener RegistryListener, m Message) error {
+func dispatchRegistryGlobal(obj Object, m Message) error {
 	argName, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -139,16 +114,16 @@ func dispatchRegistryGlobal(obj Object, listener RegistryListener, m Message) er
 	if err != nil {
 		return err
 	}
-	listener.Global(argName, argInterface, argVersion)
+	obj.GetListener().(RegistryListener).Global(argName, argInterface, argVersion)
 	return nil
 }
 
-func dispatchRegistryGlobalRemove(obj Object, listener RegistryListener, m Message) error {
+func dispatchRegistryGlobalRemove(obj Object, m Message) error {
 	argName, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.GlobalRemove(argName)
+	obj.GetListener().(RegistryListener).GlobalRemove(argName)
 	return nil
 }
 
@@ -183,9 +158,9 @@ type CallbackListener interface {
 
 // Note: Do not modify this variable.
 var CallbackInterface = Interface{
-	Dispatch: dispatchCallback,
 	ErrorStr: nil,
-	NumFd:    numFdCallback,
+	Dispatch: []DispatchFunc{dispatchCallbackDone},
+	NumFd:    []int{0},
 	Name:     "wl_callback",
 }
 
@@ -194,43 +169,18 @@ func (o *Callback) Destroy() {
 	(*Object)(o).Destroy()
 }
 
-var _Callback_ops = [...]func(Object, CallbackListener, Message) error{dispatchCallbackDone}
-
-func dispatchCallback(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Callback_ops[opcode](obj, l.(CallbackListener), m)
-}
-
-var _Callback_fd = [...]int{0}
-
-func numFdCallback(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Callback_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Callback_fd[opcode], nil
-}
-
 // SetListener sets the event listener for the Callback. Overwriting an existing
 // listener is illegal and will result in a panic.
 func (o *Callback) SetListener(listener CallbackListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchCallbackDone(obj Object, listener CallbackListener, m Message) error {
+func dispatchCallbackDone(obj Object, m Message) error {
 	argCallbackData, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Done(argCallbackData)
+	obj.GetListener().(CallbackListener).Done(argCallbackData)
 	obj.Destroy()
 	return nil
 }
@@ -244,8 +194,8 @@ type Compositor Object
 
 // Note: Do not modify this variable.
 var CompositorInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: nil,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_compositor",
 }
@@ -290,8 +240,8 @@ type ShmPool Object
 
 // Note: Do not modify this variable.
 var ShmPoolInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: nil,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_shm_pool",
 }
@@ -379,39 +329,14 @@ type ShmListener interface {
 
 // Note: Do not modify this variable.
 var ShmInterface = Interface{
-	Dispatch: dispatchShm,
 	ErrorStr: errorStrShm,
-	NumFd:    numFdShm,
+	Dispatch: []DispatchFunc{dispatchShmFormat},
+	NumFd:    []int{0},
 	Name:     "wl_shm",
 }
 
 func errorStrShm(code uint32) string {
 	return ShmError(code).String()
-}
-
-var _Shm_ops = [...]func(Object, ShmListener, Message) error{dispatchShmFormat}
-
-func dispatchShm(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Shm_ops[opcode](obj, l.(ShmListener), m)
-}
-
-var _Shm_fd = [...]int{0}
-
-func numFdShm(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Shm_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Shm_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Shm. Overwriting an existing
@@ -593,12 +518,12 @@ func (v ShmFormat) String() string {
 	return fmt.Sprintf("ShmFormat(%d)", v)
 }
 
-func dispatchShmFormat(obj Object, listener ShmListener, m Message) error {
+func dispatchShmFormat(obj Object, m Message) error {
 	argFormat, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Format(ShmFormat(argFormat))
+	obj.GetListener().(ShmListener).Format(ShmFormat(argFormat))
 	return nil
 }
 
@@ -671,34 +596,10 @@ type BufferListener interface {
 
 // Note: Do not modify this variable.
 var BufferInterface = Interface{
-	Dispatch: dispatchBuffer,
 	ErrorStr: nil,
-	NumFd:    numFdBuffer,
+	Dispatch: []DispatchFunc{dispatchBufferRelease},
+	NumFd:    []int{0},
 	Name:     "wl_buffer",
-}
-var _Buffer_ops = [...]func(Object, BufferListener, Message) error{dispatchBufferRelease}
-
-func dispatchBuffer(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Buffer_ops[opcode](obj, l.(BufferListener), m)
-}
-
-var _Buffer_fd = [...]int{0}
-
-func numFdBuffer(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Buffer_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Buffer_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Buffer. Overwriting an existing
@@ -707,8 +608,8 @@ func (o *Buffer) SetListener(listener BufferListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchBufferRelease(obj Object, listener BufferListener, m Message) error {
-	listener.Release()
+func dispatchBufferRelease(obj Object, m Message) error {
+	obj.GetListener().(BufferListener).Release()
 	return nil
 }
 
@@ -792,39 +693,14 @@ type DataOfferListener interface {
 
 // Note: Do not modify this variable.
 var DataOfferInterface = Interface{
-	Dispatch: dispatchDataOffer,
 	ErrorStr: errorStrDataOffer,
-	NumFd:    numFdDataOffer,
+	Dispatch: []DispatchFunc{dispatchDataOfferOffer, dispatchDataOfferSourceActions, dispatchDataOfferAction},
+	NumFd:    []int{0, 0, 0},
 	Name:     "wl_data_offer",
 }
 
 func errorStrDataOffer(code uint32) string {
 	return DataOfferError(code).String()
-}
-
-var _DataOffer_ops = [...]func(Object, DataOfferListener, Message) error{dispatchDataOfferOffer, dispatchDataOfferSourceActions, dispatchDataOfferAction}
-
-func dispatchDataOffer(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _DataOffer_ops[opcode](obj, l.(DataOfferListener), m)
-}
-
-var _DataOffer_fd = [...]int{0, 0, 0}
-
-func numFdDataOffer(opcode uint16) (int, error) {
-	if opcode > uint16(len(_DataOffer_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _DataOffer_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the DataOffer. Overwriting an existing
@@ -852,30 +728,30 @@ func (v DataOfferError) String() string {
 	return _DataOfferError_str[_DataOfferError_idx[v]:_DataOfferError_idx[v+1]]
 }
 
-func dispatchDataOfferOffer(obj Object, listener DataOfferListener, m Message) error {
+func dispatchDataOfferOffer(obj Object, m Message) error {
 	argMimeType, err := m.ReadString(false)
 	if err != nil {
 		return err
 	}
-	listener.Offer(argMimeType)
+	obj.GetListener().(DataOfferListener).Offer(argMimeType)
 	return nil
 }
 
-func dispatchDataOfferSourceActions(obj Object, listener DataOfferListener, m Message) error {
+func dispatchDataOfferSourceActions(obj Object, m Message) error {
 	argSourceActions, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.SourceActions(DataDeviceManagerDndAction(argSourceActions))
+	obj.GetListener().(DataOfferListener).SourceActions(DataDeviceManagerDndAction(argSourceActions))
 	return nil
 }
 
-func dispatchDataOfferAction(obj Object, listener DataOfferListener, m Message) error {
+func dispatchDataOfferAction(obj Object, m Message) error {
 	argDndAction, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	obj.GetListener().(DataOfferListener).Action(DataDeviceManagerDndAction(argDndAction))
 	return nil
 }
 
@@ -1104,39 +980,14 @@ type DataSourceListener interface {
 
 // Note: Do not modify this variable.
 var DataSourceInterface = Interface{
-	Dispatch: dispatchDataSource,
 	ErrorStr: errorStrDataSource,
-	NumFd:    numFdDataSource,
+	Dispatch: []DispatchFunc{dispatchDataSourceTarget, dispatchDataSourceSend, dispatchDataSourceCancelled, dispatchDataSourceDndDropPerformed, dispatchDataSourceDndFinished, dispatchDataSourceAction},
+	NumFd:    []int{0, 1, 0, 0, 0, 0},
 	Name:     "wl_data_source",
 }
 
 func errorStrDataSource(code uint32) string {
 	return DataSourceError(code).String()
-}
-
-var _DataSource_ops = [...]func(Object, DataSourceListener, Message) error{dispatchDataSourceTarget, dispatchDataSourceSend, dispatchDataSourceCancelled, dispatchDataSourceDndDropPerformed, dispatchDataSourceDndFinished, dispatchDataSourceAction}
-
-func dispatchDataSource(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _DataSource_ops[opcode](obj, l.(DataSourceListener), m)
-}
-
-var _DataSource_fd = [...]int{0, 1, 0, 0, 0, 0}
-
-func numFdDataSource(opcode uint16) (int, error) {
-	if opcode > uint16(len(_DataSource_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _DataSource_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the DataSource. Overwriting an existing
@@ -1162,16 +1013,16 @@ func (v DataSourceError) String() string {
 	return _DataSourceError_str[_DataSourceError_idx[v]:_DataSourceError_idx[v+1]]
 }
 
-func dispatchDataSourceTarget(obj Object, listener DataSourceListener, m Message) error {
+func dispatchDataSourceTarget(obj Object, m Message) error {
 	argMimeType, err := m.ReadString(true)
 	if err != nil {
 		return err
 	}
-	listener.Target(argMimeType)
+	obj.GetListener().(DataSourceListener).Target(argMimeType)
 	return nil
 }
 
-func dispatchDataSourceSend(obj Object, listener DataSourceListener, m Message) error {
+func dispatchDataSourceSend(obj Object, m Message) error {
 	argMimeType, err := m.ReadString(false)
 	if err != nil {
 		return err
@@ -1180,31 +1031,31 @@ func dispatchDataSourceSend(obj Object, listener DataSourceListener, m Message) 
 	if err != nil {
 		return err
 	}
-	listener.Send(argMimeType, argFd)
+	obj.GetListener().(DataSourceListener).Send(argMimeType, argFd)
 	return nil
 }
 
-func dispatchDataSourceCancelled(obj Object, listener DataSourceListener, m Message) error {
-	listener.Cancelled()
+func dispatchDataSourceCancelled(obj Object, m Message) error {
+	obj.GetListener().(DataSourceListener).Cancelled()
 	return nil
 }
 
-func dispatchDataSourceDndDropPerformed(obj Object, listener DataSourceListener, m Message) error {
-	listener.DndDropPerformed()
+func dispatchDataSourceDndDropPerformed(obj Object, m Message) error {
+	obj.GetListener().(DataSourceListener).DndDropPerformed()
 	return nil
 }
 
-func dispatchDataSourceDndFinished(obj Object, listener DataSourceListener, m Message) error {
-	listener.DndFinished()
+func dispatchDataSourceDndFinished(obj Object, m Message) error {
+	obj.GetListener().(DataSourceListener).DndFinished()
 	return nil
 }
 
-func dispatchDataSourceAction(obj Object, listener DataSourceListener, m Message) error {
+func dispatchDataSourceAction(obj Object, m Message) error {
 	argDndAction, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Action(DataDeviceManagerDndAction(argDndAction))
+	obj.GetListener().(DataSourceListener).Action(DataDeviceManagerDndAction(argDndAction))
 	return nil
 }
 
@@ -1332,39 +1183,14 @@ type DataDeviceListener interface {
 
 // Note: Do not modify this variable.
 var DataDeviceInterface = Interface{
-	Dispatch: dispatchDataDevice,
 	ErrorStr: errorStrDataDevice,
-	NumFd:    numFdDataDevice,
+	Dispatch: []DispatchFunc{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection},
+	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_data_device",
 }
 
 func errorStrDataDevice(code uint32) string {
 	return DataDeviceError(code).String()
-}
-
-var _DataDevice_ops = [...]func(Object, DataDeviceListener, Message) error{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection}
-
-func dispatchDataDevice(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _DataDevice_ops[opcode](obj, l.(DataDeviceListener), m)
-}
-
-var _DataDevice_fd = [...]int{0, 0, 0, 0, 0, 0}
-
-func numFdDataDevice(opcode uint16) (int, error) {
-	if opcode > uint16(len(_DataDevice_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _DataDevice_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the DataDevice. Overwriting an existing
@@ -1390,16 +1216,16 @@ func (v DataDeviceError) String() string {
 	return _DataDeviceError_str[_DataDeviceError_idx[v]:_DataDeviceError_idx[v+1]]
 }
 
-func dispatchDataDeviceDataOffer(obj Object, listener DataDeviceListener, m Message) error {
+func dispatchDataDeviceDataOffer(obj Object, m Message) error {
 	argId, err := m.ReadNewId((Object)(obj), &DataOfferInterface)
 	if err != nil {
 		return err
 	}
-	listener.DataOffer(DataOffer(argId))
+	obj.GetListener().(DataDeviceListener).DataOffer(DataOffer(argId))
 	return nil
 }
 
-func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, m Message) error {
+func dispatchDataDeviceEnter(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -1420,16 +1246,16 @@ func dispatchDataDeviceEnter(obj Object, listener DataDeviceListener, m Message)
 	if err != nil {
 		return err
 	}
-	listener.Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
+	obj.GetListener().(DataDeviceListener).Enter(argSerial, Surface(argSurface), argX, argY, DataOffer(argId))
 	return nil
 }
 
-func dispatchDataDeviceLeave(obj Object, listener DataDeviceListener, m Message) error {
-	listener.Leave()
+func dispatchDataDeviceLeave(obj Object, m Message) error {
+	obj.GetListener().(DataDeviceListener).Leave()
 	return nil
 }
 
-func dispatchDataDeviceMotion(obj Object, listener DataDeviceListener, m Message) error {
+func dispatchDataDeviceMotion(obj Object, m Message) error {
 	argTime, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -1442,21 +1268,21 @@ func dispatchDataDeviceMotion(obj Object, listener DataDeviceListener, m Message
 	if err != nil {
 		return err
 	}
-	listener.Motion(argTime, argX, argY)
+	obj.GetListener().(DataDeviceListener).Motion(argTime, argX, argY)
 	return nil
 }
 
-func dispatchDataDeviceDrop(obj Object, listener DataDeviceListener, m Message) error {
-	listener.Drop()
+func dispatchDataDeviceDrop(obj Object, m Message) error {
+	obj.GetListener().(DataDeviceListener).Drop()
 	return nil
 }
 
-func dispatchDataDeviceSelection(obj Object, listener DataDeviceListener, m Message) error {
+func dispatchDataDeviceSelection(obj Object, m Message) error {
 	argId, err := m.ReadObject((*Object)(&obj).GetDisplay(), true)
 	if err != nil {
 		return err
 	}
-	listener.Selection(DataOffer(argId))
+	obj.GetListener().(DataDeviceListener).Selection(DataOffer(argId))
 	return nil
 }
 
@@ -1545,8 +1371,8 @@ type DataDeviceManager Object
 
 // Note: Do not modify this variable.
 var DataDeviceManagerInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: nil,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_data_device_manager",
 }
@@ -1632,8 +1458,8 @@ type Shell Object
 
 // Note: Do not modify this variable.
 var ShellInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: errorStrShell,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_shell",
 }
@@ -1732,40 +1558,15 @@ type ShellSurfaceListener interface {
 
 // Note: Do not modify this variable.
 var ShellSurfaceInterface = Interface{
-	Dispatch: dispatchShellSurface,
 	ErrorStr: nil,
-	NumFd:    numFdShellSurface,
+	Dispatch: []DispatchFunc{dispatchShellSurfacePing, dispatchShellSurfaceConfigure, dispatchShellSurfacePopupDone},
+	NumFd:    []int{0, 0, 0},
 	Name:     "wl_shell_surface",
 }
 
 // Destroy renders the ShellSurface inert and prepares to recycle its ID.
 func (o *ShellSurface) Destroy() {
 	(*Object)(o).Destroy()
-}
-
-var _ShellSurface_ops = [...]func(Object, ShellSurfaceListener, Message) error{dispatchShellSurfacePing, dispatchShellSurfaceConfigure, dispatchShellSurfacePopupDone}
-
-func dispatchShellSurface(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _ShellSurface_ops[opcode](obj, l.(ShellSurfaceListener), m)
-}
-
-var _ShellSurface_fd = [...]int{0, 0, 0}
-
-func numFdShellSurface(opcode uint16) (int, error) {
-	if opcode > uint16(len(_ShellSurface_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _ShellSurface_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the ShellSurface. Overwriting an existing
@@ -1836,16 +1637,16 @@ func (v ShellSurfaceFullscreenMethod) String() string {
 	return _ShellSurfaceFullscreenMethod_str[_ShellSurfaceFullscreenMethod_idx[v]:_ShellSurfaceFullscreenMethod_idx[v+1]]
 }
 
-func dispatchShellSurfacePing(obj Object, listener ShellSurfaceListener, m Message) error {
+func dispatchShellSurfacePing(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Ping(argSerial)
+	obj.GetListener().(ShellSurfaceListener).Ping(argSerial)
 	return nil
 }
 
-func dispatchShellSurfaceConfigure(obj Object, listener ShellSurfaceListener, m Message) error {
+func dispatchShellSurfaceConfigure(obj Object, m Message) error {
 	argEdges, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -1858,12 +1659,12 @@ func dispatchShellSurfaceConfigure(obj Object, listener ShellSurfaceListener, m 
 	if err != nil {
 		return err
 	}
-	listener.Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
+	obj.GetListener().(ShellSurfaceListener).Configure(ShellSurfaceResize(argEdges), argWidth, argHeight)
 	return nil
 }
 
-func dispatchShellSurfacePopupDone(obj Object, listener ShellSurfaceListener, m Message) error {
-	listener.PopupDone()
+func dispatchShellSurfacePopupDone(obj Object, m Message) error {
+	obj.GetListener().(ShellSurfaceListener).PopupDone()
 	return nil
 }
 
@@ -2175,39 +1976,14 @@ type SurfaceListener interface {
 
 // Note: Do not modify this variable.
 var SurfaceInterface = Interface{
-	Dispatch: dispatchSurface,
 	ErrorStr: errorStrSurface,
-	NumFd:    numFdSurface,
+	Dispatch: []DispatchFunc{dispatchSurfaceEnter, dispatchSurfaceLeave, dispatchSurfacePreferredBufferScale, dispatchSurfacePreferredBufferTransform},
+	NumFd:    []int{0, 0, 0, 0},
 	Name:     "wl_surface",
 }
 
 func errorStrSurface(code uint32) string {
 	return SurfaceError(code).String()
-}
-
-var _Surface_ops = [...]func(Object, SurfaceListener, Message) error{dispatchSurfaceEnter, dispatchSurfaceLeave, dispatchSurfacePreferredBufferScale, dispatchSurfacePreferredBufferTransform}
-
-func dispatchSurface(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Surface_ops[opcode](obj, l.(SurfaceListener), m)
-}
-
-var _Surface_fd = [...]int{0, 0, 0, 0}
-
-func numFdSurface(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Surface_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Surface_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Surface. Overwriting an existing
@@ -2239,39 +2015,39 @@ func (v SurfaceError) String() string {
 	return _SurfaceError_str[_SurfaceError_idx[v]:_SurfaceError_idx[v+1]]
 }
 
-func dispatchSurfaceEnter(obj Object, listener SurfaceListener, m Message) error {
+func dispatchSurfaceEnter(obj Object, m Message) error {
 	argOutput, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	listener.Enter(Output(argOutput))
+	obj.GetListener().(SurfaceListener).Enter(Output(argOutput))
 	return nil
 }
 
-func dispatchSurfaceLeave(obj Object, listener SurfaceListener, m Message) error {
+func dispatchSurfaceLeave(obj Object, m Message) error {
 	argOutput, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	listener.Leave(Output(argOutput))
+	obj.GetListener().(SurfaceListener).Leave(Output(argOutput))
 	return nil
 }
 
-func dispatchSurfacePreferredBufferScale(obj Object, listener SurfaceListener, m Message) error {
+func dispatchSurfacePreferredBufferScale(obj Object, m Message) error {
 	argFactor, err := m.ReadInt()
 	if err != nil {
 		return err
 	}
-	listener.PreferredBufferScale(argFactor)
+	obj.GetListener().(SurfaceListener).PreferredBufferScale(argFactor)
 	return nil
 }
 
-func dispatchSurfacePreferredBufferTransform(obj Object, listener SurfaceListener, m Message) error {
+func dispatchSurfacePreferredBufferTransform(obj Object, m Message) error {
 	argTransform, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.PreferredBufferTransform(OutputTransform(argTransform))
+	obj.GetListener().(SurfaceListener).PreferredBufferTransform(OutputTransform(argTransform))
 	return nil
 }
 
@@ -2724,39 +2500,14 @@ type SeatListener interface {
 
 // Note: Do not modify this variable.
 var SeatInterface = Interface{
-	Dispatch: dispatchSeat,
 	ErrorStr: errorStrSeat,
-	NumFd:    numFdSeat,
+	Dispatch: []DispatchFunc{dispatchSeatCapabilities, dispatchSeatName},
+	NumFd:    []int{0, 0},
 	Name:     "wl_seat",
 }
 
 func errorStrSeat(code uint32) string {
 	return SeatError(code).String()
-}
-
-var _Seat_ops = [...]func(Object, SeatListener, Message) error{dispatchSeatCapabilities, dispatchSeatName}
-
-func dispatchSeat(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Seat_ops[opcode](obj, l.(SeatListener), m)
-}
-
-var _Seat_fd = [...]int{0, 0}
-
-func numFdSeat(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Seat_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Seat_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Seat. Overwriting an existing
@@ -2800,21 +2551,21 @@ func (v SeatError) String() string {
 	return _SeatError_str[_SeatError_idx[v]:_SeatError_idx[v+1]]
 }
 
-func dispatchSeatCapabilities(obj Object, listener SeatListener, m Message) error {
+func dispatchSeatCapabilities(obj Object, m Message) error {
 	argCapabilities, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.Capabilities(SeatCapability(argCapabilities))
+	obj.GetListener().(SeatListener).Capabilities(SeatCapability(argCapabilities))
 	return nil
 }
 
-func dispatchSeatName(obj Object, listener SeatListener, m Message) error {
+func dispatchSeatName(obj Object, m Message) error {
 	argName, err := m.ReadString(false)
 	if err != nil {
 		return err
 	}
-	listener.Name(argName)
+	obj.GetListener().(SeatListener).Name(argName)
 	return nil
 }
 
@@ -3148,39 +2899,14 @@ type PointerListener interface {
 
 // Note: Do not modify this variable.
 var PointerInterface = Interface{
-	Dispatch: dispatchPointer,
 	ErrorStr: errorStrPointer,
-	NumFd:    numFdPointer,
+	Dispatch: []DispatchFunc{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection},
+	NumFd:    []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_pointer",
 }
 
 func errorStrPointer(code uint32) string {
 	return PointerError(code).String()
-}
-
-var _Pointer_ops = [...]func(Object, PointerListener, Message) error{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection}
-
-func dispatchPointer(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Pointer_ops[opcode](obj, l.(PointerListener), m)
-}
-
-var _Pointer_fd = [...]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-
-func numFdPointer(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Pointer_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Pointer_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Pointer. Overwriting an existing
@@ -3304,7 +3030,7 @@ func (v PointerAxisRelativeDirection) String() string {
 	return _PointerAxisRelativeDirection_str[_PointerAxisRelativeDirection_idx[v]:_PointerAxisRelativeDirection_idx[v+1]]
 }
 
-func dispatchPointerEnter(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerEnter(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3321,11 +3047,11 @@ func dispatchPointerEnter(obj Object, listener PointerListener, m Message) error
 	if err != nil {
 		return err
 	}
-	listener.Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
+	obj.GetListener().(PointerListener).Enter(argSerial, Surface(argSurface), argSurfaceX, argSurfaceY)
 	return nil
 }
 
-func dispatchPointerLeave(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerLeave(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3334,11 +3060,11 @@ func dispatchPointerLeave(obj Object, listener PointerListener, m Message) error
 	if err != nil {
 		return err
 	}
-	listener.Leave(argSerial, Surface(argSurface))
+	obj.GetListener().(PointerListener).Leave(argSerial, Surface(argSurface))
 	return nil
 }
 
-func dispatchPointerMotion(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerMotion(obj Object, m Message) error {
 	argTime, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3351,11 +3077,11 @@ func dispatchPointerMotion(obj Object, listener PointerListener, m Message) erro
 	if err != nil {
 		return err
 	}
-	listener.Motion(argTime, argSurfaceX, argSurfaceY)
+	obj.GetListener().(PointerListener).Motion(argTime, argSurfaceX, argSurfaceY)
 	return nil
 }
 
-func dispatchPointerButton(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerButton(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3372,11 +3098,11 @@ func dispatchPointerButton(obj Object, listener PointerListener, m Message) erro
 	if err != nil {
 		return err
 	}
-	listener.Button(argSerial, argTime, argButton, PointerButtonState(argState))
+	obj.GetListener().(PointerListener).Button(argSerial, argTime, argButton, PointerButtonState(argState))
 	return nil
 }
 
-func dispatchPointerAxis(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxis(obj Object, m Message) error {
 	argTime, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3389,25 +3115,25 @@ func dispatchPointerAxis(obj Object, listener PointerListener, m Message) error 
 	if err != nil {
 		return err
 	}
-	listener.Axis(argTime, PointerAxis(argAxis), argValue)
+	obj.GetListener().(PointerListener).Axis(argTime, PointerAxis(argAxis), argValue)
 	return nil
 }
 
-func dispatchPointerFrame(obj Object, listener PointerListener, m Message) error {
-	listener.Frame()
+func dispatchPointerFrame(obj Object, m Message) error {
+	obj.GetListener().(PointerListener).Frame()
 	return nil
 }
 
-func dispatchPointerAxisSource(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxisSource(obj Object, m Message) error {
 	argAxisSource, err := m.ReadUint()
 	if err != nil {
 		return err
 	}
-	listener.AxisSource(PointerAxisSource(argAxisSource))
+	obj.GetListener().(PointerListener).AxisSource(PointerAxisSource(argAxisSource))
 	return nil
 }
 
-func dispatchPointerAxisStop(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxisStop(obj Object, m Message) error {
 	argTime, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3416,11 +3142,11 @@ func dispatchPointerAxisStop(obj Object, listener PointerListener, m Message) er
 	if err != nil {
 		return err
 	}
-	listener.AxisStop(argTime, PointerAxis(argAxis))
+	obj.GetListener().(PointerListener).AxisStop(argTime, PointerAxis(argAxis))
 	return nil
 }
 
-func dispatchPointerAxisDiscrete(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxisDiscrete(obj Object, m Message) error {
 	argAxis, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3429,11 +3155,11 @@ func dispatchPointerAxisDiscrete(obj Object, listener PointerListener, m Message
 	if err != nil {
 		return err
 	}
-	listener.AxisDiscrete(PointerAxis(argAxis), argDiscrete)
+	obj.GetListener().(PointerListener).AxisDiscrete(PointerAxis(argAxis), argDiscrete)
 	return nil
 }
 
-func dispatchPointerAxisValue120(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxisValue120(obj Object, m Message) error {
 	argAxis, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3442,11 +3168,11 @@ func dispatchPointerAxisValue120(obj Object, listener PointerListener, m Message
 	if err != nil {
 		return err
 	}
-	listener.AxisValue120(PointerAxis(argAxis), argValue120)
+	obj.GetListener().(PointerListener).AxisValue120(PointerAxis(argAxis), argValue120)
 	return nil
 }
 
-func dispatchPointerAxisRelativeDirection(obj Object, listener PointerListener, m Message) error {
+func dispatchPointerAxisRelativeDirection(obj Object, m Message) error {
 	argAxis, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3455,7 +3181,7 @@ func dispatchPointerAxisRelativeDirection(obj Object, listener PointerListener, 
 	if err != nil {
 		return err
 	}
-	listener.AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
+	obj.GetListener().(PointerListener).AxisRelativeDirection(PointerAxis(argAxis), PointerAxisRelativeDirection(argDirection))
 	return nil
 }
 
@@ -3631,34 +3357,10 @@ type KeyboardListener interface {
 
 // Note: Do not modify this variable.
 var KeyboardInterface = Interface{
-	Dispatch: dispatchKeyboard,
 	ErrorStr: nil,
-	NumFd:    numFdKeyboard,
+	Dispatch: []DispatchFunc{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo},
+	NumFd:    []int{1, 0, 0, 0, 0, 0},
 	Name:     "wl_keyboard",
-}
-var _Keyboard_ops = [...]func(Object, KeyboardListener, Message) error{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo}
-
-func dispatchKeyboard(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Keyboard_ops[opcode](obj, l.(KeyboardListener), m)
-}
-
-var _Keyboard_fd = [...]int{1, 0, 0, 0, 0, 0}
-
-func numFdKeyboard(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Keyboard_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Keyboard_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Keyboard. Overwriting an existing
@@ -3708,7 +3410,7 @@ func (v KeyboardKeyState) String() string {
 	return _KeyboardKeyState_str[_KeyboardKeyState_idx[v]:_KeyboardKeyState_idx[v+1]]
 }
 
-func dispatchKeyboardKeymap(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardKeymap(obj Object, m Message) error {
 	argFormat, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3721,11 +3423,11 @@ func dispatchKeyboardKeymap(obj Object, listener KeyboardListener, m Message) er
 	if err != nil {
 		return err
 	}
-	listener.Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
+	obj.GetListener().(KeyboardListener).Keymap(KeyboardKeymapFormat(argFormat), argFd, argSize)
 	return nil
 }
 
-func dispatchKeyboardEnter(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardEnter(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3738,11 +3440,11 @@ func dispatchKeyboardEnter(obj Object, listener KeyboardListener, m Message) err
 	if err != nil {
 		return err
 	}
-	listener.Enter(argSerial, Surface(argSurface), argKeys)
+	obj.GetListener().(KeyboardListener).Enter(argSerial, Surface(argSurface), argKeys)
 	return nil
 }
 
-func dispatchKeyboardLeave(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardLeave(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3751,11 +3453,11 @@ func dispatchKeyboardLeave(obj Object, listener KeyboardListener, m Message) err
 	if err != nil {
 		return err
 	}
-	listener.Leave(argSerial, Surface(argSurface))
+	obj.GetListener().(KeyboardListener).Leave(argSerial, Surface(argSurface))
 	return nil
 }
 
-func dispatchKeyboardKey(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardKey(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3772,11 +3474,11 @@ func dispatchKeyboardKey(obj Object, listener KeyboardListener, m Message) error
 	if err != nil {
 		return err
 	}
-	listener.Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
+	obj.GetListener().(KeyboardListener).Key(argSerial, argTime, argKey, KeyboardKeyState(argState))
 	return nil
 }
 
-func dispatchKeyboardModifiers(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardModifiers(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3797,11 +3499,11 @@ func dispatchKeyboardModifiers(obj Object, listener KeyboardListener, m Message)
 	if err != nil {
 		return err
 	}
-	listener.Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
+	obj.GetListener().(KeyboardListener).Modifiers(argSerial, argModsDepressed, argModsLatched, argModsLocked, argGroup)
 	return nil
 }
 
-func dispatchKeyboardRepeatInfo(obj Object, listener KeyboardListener, m Message) error {
+func dispatchKeyboardRepeatInfo(obj Object, m Message) error {
 	argRate, err := m.ReadInt()
 	if err != nil {
 		return err
@@ -3810,7 +3512,7 @@ func dispatchKeyboardRepeatInfo(obj Object, listener KeyboardListener, m Message
 	if err != nil {
 		return err
 	}
-	listener.RepeatInfo(argRate, argDelay)
+	obj.GetListener().(KeyboardListener).RepeatInfo(argRate, argDelay)
 	return nil
 }
 
@@ -3938,34 +3640,10 @@ type TouchListener interface {
 
 // Note: Do not modify this variable.
 var TouchInterface = Interface{
-	Dispatch: dispatchTouch,
 	ErrorStr: nil,
-	NumFd:    numFdTouch,
+	Dispatch: []DispatchFunc{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation},
+	NumFd:    []int{0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_touch",
-}
-var _Touch_ops = [...]func(Object, TouchListener, Message) error{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation}
-
-func dispatchTouch(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Touch_ops[opcode](obj, l.(TouchListener), m)
-}
-
-var _Touch_fd = [...]int{0, 0, 0, 0, 0, 0, 0}
-
-func numFdTouch(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Touch_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Touch_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Touch. Overwriting an existing
@@ -3974,7 +3652,7 @@ func (o *Touch) SetListener(listener TouchListener) {
 	(*Object)(o).SetListener(listener)
 }
 
-func dispatchTouchDown(obj Object, listener TouchListener, m Message) error {
+func dispatchTouchDown(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -3999,11 +3677,11 @@ func dispatchTouchDown(obj Object, listener TouchListener, m Message) error {
 	if err != nil {
 		return err
 	}
-	listener.Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
+	obj.GetListener().(TouchListener).Down(argSerial, argTime, Surface(argSurface), argId, argX, argY)
 	return nil
 }
 
-func dispatchTouchUp(obj Object, listener TouchListener, m Message) error {
+func dispatchTouchUp(obj Object, m Message) error {
 	argSerial, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -4016,11 +3694,11 @@ func dispatchTouchUp(obj Object, listener TouchListener, m Message) error {
 	if err != nil {
 		return err
 	}
-	listener.Up(argSerial, argTime, argId)
+	obj.GetListener().(TouchListener).Up(argSerial, argTime, argId)
 	return nil
 }
 
-func dispatchTouchMotion(obj Object, listener TouchListener, m Message) error {
+func dispatchTouchMotion(obj Object, m Message) error {
 	argTime, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -4037,21 +3715,21 @@ func dispatchTouchMotion(obj Object, listener TouchListener, m Message) error {
 	if err != nil {
 		return err
 	}
-	listener.Motion(argTime, argId, argX, argY)
+	obj.GetListener().(TouchListener).Motion(argTime, argId, argX, argY)
 	return nil
 }
 
-func dispatchTouchFrame(obj Object, listener TouchListener, m Message) error {
-	listener.Frame()
+func dispatchTouchFrame(obj Object, m Message) error {
+	obj.GetListener().(TouchListener).Frame()
 	return nil
 }
 
-func dispatchTouchCancel(obj Object, listener TouchListener, m Message) error {
-	listener.Cancel()
+func dispatchTouchCancel(obj Object, m Message) error {
+	obj.GetListener().(TouchListener).Cancel()
 	return nil
 }
 
-func dispatchTouchShape(obj Object, listener TouchListener, m Message) error {
+func dispatchTouchShape(obj Object, m Message) error {
 	argId, err := m.ReadInt()
 	if err != nil {
 		return err
@@ -4064,11 +3742,11 @@ func dispatchTouchShape(obj Object, listener TouchListener, m Message) error {
 	if err != nil {
 		return err
 	}
-	listener.Shape(argId, argMajor, argMinor)
+	obj.GetListener().(TouchListener).Shape(argId, argMajor, argMinor)
 	return nil
 }
 
-func dispatchTouchOrientation(obj Object, listener TouchListener, m Message) error {
+func dispatchTouchOrientation(obj Object, m Message) error {
 	argId, err := m.ReadInt()
 	if err != nil {
 		return err
@@ -4077,7 +3755,7 @@ func dispatchTouchOrientation(obj Object, listener TouchListener, m Message) err
 	if err != nil {
 		return err
 	}
-	listener.Orientation(argId, argOrientation)
+	obj.GetListener().(TouchListener).Orientation(argId, argOrientation)
 	return nil
 }
 
@@ -4245,34 +3923,10 @@ type OutputListener interface {
 
 // Note: Do not modify this variable.
 var OutputInterface = Interface{
-	Dispatch: dispatchOutput,
 	ErrorStr: nil,
-	NumFd:    numFdOutput,
+	Dispatch: []DispatchFunc{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription},
+	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_output",
-}
-var _Output_ops = [...]func(Object, OutputListener, Message) error{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription}
-
-func dispatchOutput(obj Object, opcode uint16, m Message) error {
-	l := obj.GetListener()
-	if l == nil {
-		for _, f := range m.fd {
-			if err := syscall.Close(f); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	return _Output_ops[opcode](obj, l.(OutputListener), m)
-}
-
-var _Output_fd = [...]int{0, 0, 0, 0, 0, 0}
-
-func numFdOutput(opcode uint16) (int, error) {
-	if opcode > uint16(len(_Output_fd)) {
-		return 0, ErrInvalidOpcode
-	}
-	return _Output_fd[opcode], nil
 }
 
 // SetListener sets the event listener for the Output. Overwriting an existing
@@ -4356,7 +4010,7 @@ func (v OutputMode) String() string {
 	return fmt.Sprintf("OutputMode(%x)", uint32(v))
 }
 
-func dispatchOutputGeometry(obj Object, listener OutputListener, m Message) error {
+func dispatchOutputGeometry(obj Object, m Message) error {
 	argX, err := m.ReadInt()
 	if err != nil {
 		return err
@@ -4389,11 +4043,11 @@ func dispatchOutputGeometry(obj Object, listener OutputListener, m Message) erro
 	if err != nil {
 		return err
 	}
-	listener.Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
+	obj.GetListener().(OutputListener).Geometry(argX, argY, argPhysicalWidth, argPhysicalHeight, OutputSubpixel(argSubpixel), argMake, argModel, OutputTransform(argTransform))
 	return nil
 }
 
-func dispatchOutputMode(obj Object, listener OutputListener, m Message) error {
+func dispatchOutputMode(obj Object, m Message) error {
 	argFlags, err := m.ReadUint()
 	if err != nil {
 		return err
@@ -4410,39 +4064,39 @@ func dispatchOutputMode(obj Object, listener OutputListener, m Message) error {
 	if err != nil {
 		return err
 	}
-	listener.Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
+	obj.GetListener().(OutputListener).Mode(OutputMode(argFlags), argWidth, argHeight, argRefresh)
 	return nil
 }
 
-func dispatchOutputDone(obj Object, listener OutputListener, m Message) error {
-	listener.Done()
+func dispatchOutputDone(obj Object, m Message) error {
+	obj.GetListener().(OutputListener).Done()
 	return nil
 }
 
-func dispatchOutputScale(obj Object, listener OutputListener, m Message) error {
+func dispatchOutputScale(obj Object, m Message) error {
 	argFactor, err := m.ReadInt()
 	if err != nil {
 		return err
 	}
-	listener.Scale(argFactor)
+	obj.GetListener().(OutputListener).Scale(argFactor)
 	return nil
 }
 
-func dispatchOutputName(obj Object, listener OutputListener, m Message) error {
+func dispatchOutputName(obj Object, m Message) error {
 	argName, err := m.ReadString(false)
 	if err != nil {
 		return err
 	}
-	listener.Name(argName)
+	obj.GetListener().(OutputListener).Name(argName)
 	return nil
 }
 
-func dispatchOutputDescription(obj Object, listener OutputListener, m Message) error {
+func dispatchOutputDescription(obj Object, m Message) error {
 	argDescription, err := m.ReadString(false)
 	if err != nil {
 		return err
 	}
-	listener.Description(argDescription)
+	obj.GetListener().(OutputListener).Description(argDescription)
 	return nil
 }
 
@@ -4467,8 +4121,8 @@ type Region Object
 
 // Note: Do not modify this variable.
 var RegionInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: nil,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_region",
 }
@@ -4534,8 +4188,8 @@ type Subcompositor Object
 
 // Note: Do not modify this variable.
 var SubcompositorInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: errorStrSubcompositor,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_subcompositor",
 }
@@ -4662,8 +4316,8 @@ type Subsurface Object
 
 // Note: Do not modify this variable.
 var SubsurfaceInterface = Interface{
-	Dispatch: nil,
 	ErrorStr: errorStrSubsurface,
+	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_subsurface",
 }

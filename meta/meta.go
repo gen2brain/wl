@@ -5,7 +5,10 @@
 // upstream Wayland repository.
 package meta
 
-import "encoding/xml"
+import (
+	"encoding/xml"
+	"strings"
+)
 
 const (
 	TypeInt    Type = "int"
@@ -90,7 +93,72 @@ type Entry struct {
 // Parse attempts to parse a Wayland protocol definition XML.
 func Parse(data []byte) (Protocol, error) {
 	var proto Protocol
-	return proto, xml.Unmarshal(data, &proto)
+	if err := xml.Unmarshal(data, &proto); err != nil {
+		return proto, err
+	}
+
+	// For some reason, some wayland-protocols XMLs have newlines in the middle
+	// of string literals. Find and remove them.
+	for i := range proto.Interfaces {
+		iface := &proto.Interfaces[i]
+
+		for i := range iface.Enums {
+			fixupEnum(&iface.Enums[i])
+		}
+		for i := range iface.Events {
+			fixupEvent(&iface.Events[i])
+		}
+		for i := range iface.Requests {
+			fixupRequest(&iface.Requests[i])
+		}
+	}
+
+	return proto, nil
+}
+
+// fixupEnum fixes summary strings for the given Enum.
+func fixupEnum(enum *Enum) {
+	for i := range enum.Entries {
+		entry := &enum.Entries[i]
+
+		entry.Summary = fixupString(entry.Summary)
+		entry.Description.Summary = fixupString(entry.Description.Summary)
+	}
+
+	enum.Description.Summary = fixupString(enum.Description.Summary)
+}
+
+// fixupEvent fixes summary strings for the given Event.
+func fixupEvent(event *Event) {
+	for i := range event.Args {
+		arg := &event.Args[i]
+
+		arg.Summary = fixupString(arg.Summary)
+		arg.Description.Summary = fixupString(arg.Description.Summary)
+	}
+
+	event.Description.Summary = fixupString(event.Description.Summary)
+}
+
+// fixupRequest fixes summary strings for the given Request.
+func fixupRequest(req *Request) {
+	fixupEvent((*Event)(req))
+}
+
+// fixupString removes any newlines and leading/trailing spaces inside XML
+// string literals.
+func fixupString(str string) string {
+	lines := strings.Split(str, "\n")
+	if len(lines) == 1 {
+		// No processing is needed since there is not a newline in the middle
+		// of the string.
+		return str
+	}
+
+	for i, line := range lines {
+		lines[i] = strings.TrimSpace(line)
+	}
+	return strings.Join(lines, " ")
 }
 
 // Empty returns whether or not this description is empty (i.e. it has neither

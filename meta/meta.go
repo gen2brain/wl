@@ -118,3 +118,21 @@ func (e Enum) Type() string {
 		return "int32"
 	}
 }
+
+// NumFds returns the number of file descriptor arguments contained by the
+// event.
+func (e Event) NumFds() int {
+	numFd := 0
+	for _, arg := range e.Args {
+		if arg.Type == TypeFd {
+			numFd += 1
+		}
+	}
+	return numFd
+}
+
+// NumFds returns the number of file descriptor arguments contained by the
+// request.
+func (r Request) NumFds() int {
+	return Event(r).NumFds()
+}

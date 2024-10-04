@@ -102,15 +102,15 @@ func (m *Message) ReadString(nullable bool) (string, error) {
 func (m *Message) ReadObject(dpy *Display, nullable bool) (Object, error) {
 	id, err := m.ReadUint()
 	if err != nil {
-		return Null, err
+		return Object{}, err
 	}
 	if id == idNull && !nullable {
-		return Null, ErrNonNullable
+		return Object{}, ErrNonNullable
 	}
 
-	obj, ok := dpy.GetObject(id)
+	obj, ok := dpy.getObject(id)
 	if !ok {
-		return Null, ErrInvalidObject
+		return Object{}, ErrInvalidObject
 	}
 	return obj, nil
 }
@@ -123,10 +123,10 @@ func (m *Message) ReadObject(dpy *Display, nullable bool) (Object, error) {
 func (m *Message) ReadNewId(parent Object, iface *Interface) (Object, error) {
 	id, err := m.ReadUint()
 	if err != nil {
-		return Null, err
+		return Object{}, err
 	}
 	if id == idNull {
-		return Null, ErrNonNullable
+		return Object{}, ErrNonNullable
 	}
 
 	return parent.MakeChild(id, iface), nil
@@ -231,10 +231,10 @@ func (m *Message) WriteString(x string, nullable bool) {
 
 // WriteObject attempts to write an object ID to m.
 //
-// If m is too short, then WriteObject will panic. If nullable is false but x is
-// equal to [Null], then WriteObject will panic.
+// If m is too short, then WriteObject will panic. If nullable is false but x
+// contains a null object, then WriteObject will panic.
 func (m *Message) WriteObject(x Object, nullable bool) {
-	if x == Null && nullable {
+	if x.objdata == nil && nullable {
 		panic(ErrNonNullable)
 	}
 	m.WriteUint(x.GetId())
@@ -246,7 +246,7 @@ func (m *Message) WriteObject(x Object, nullable bool) {
 // If m is too short or no more object IDs are available, then WriteNewIdDynamic
 // will panic.
 func (m *Message) WriteNewIdDynamic(dpy *Display, iface *Interface, version uint32) Object {
-	obj := dpy.NewObject(0, iface, version)
+	obj := dpy.NewObject(iface, version)
 	m.WriteString(iface.Name, false)
 	m.WriteUint(version)
 	m.WriteUint(obj.GetId())

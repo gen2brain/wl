@@ -91,12 +91,14 @@ func NewDisplay(name string) (*Display, error) {
 	}
 
 	dpy.proxy = Object{
-		dpy:     dpy,
-		id:      idDisplay,
-		version: 1,
+		objdata: &objdata{
+			dpy:      dpy,
+			listener: dpy,
 
-		listener: dpy,
-		iface:    &DisplayInterface,
+			iface:   &DisplayInterface,
+			id:      idDisplay,
+			version: 1,
+		},
 	}
 	dpy.obj.InsertAt(dpy.proxy, idDisplay)
 
@@ -225,42 +227,27 @@ func (d *Display) Flush() error {
 	}
 }
 
-// GetObject attempts to get the Object with the specified ID. If no such object
-// exists in the Wayland connection, [wl.Null] will be returned.
-func (d *Display) GetObject(id uint32) (Object, bool) {
-	obj, ok := d.obj.Get(id)
-	if obj.inert {
-		return Null, false
-	}
-	return obj, ok
-}
-
-// NewObject creates a new Object with the specified ID, interface description,
-// and version.
-//
-// If an ID of 0 is provided, a new ID will be automatically assigned.
+// NewObject creates a new Object with the given interface description and
+// version, but with an automatically generated client object ID.
 //
 // Note: NewObject should only be called by auto-generated code. It is not
 // intended for general use.
-func (d *Display) NewObject(id uint32, iface *Interface, version uint32) Object {
+func (d *Display) NewObject(iface *Interface, version uint32) Object {
 	if iface == nil {
 		panic("NewObject called with nil implementation")
 	}
 
 	obj := Object{
-		dpy:     d,
-		id:      id,
-		version: version,
-		iface:   iface,
+		objdata: &objdata{
+			dpy: d,
+
+			iface:   iface,
+			version: version,
+		},
 	}
 
-	if id == 0 {
-		obj, _ := d.obj.InsertAuto(obj)
-		return obj
-	} else {
-		obj := d.obj.InsertAt(obj, id)
-		return obj
-	}
+	d.obj.InsertAuto(obj)
+	return obj
 }
 
 // Roundtrip blocks until the Wayland server on the other end of the connection
@@ -320,7 +307,7 @@ func (d *Display) dispatch() (int, error) {
 			// full messages to read at this time.
 			return n, nil
 		}
-		if obj.inert || obj.listener == nil {
+		if obj.isInert() || obj.listener == nil {
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}
@@ -334,6 +321,16 @@ func (d *Display) dispatch() (int, error) {
 		}
 		n += 1
 	}
+}
+
+// getObject attempts to get the Object with the specified ID. If no such object
+// exists in the Wayland connection, a null object will be returned.
+func (d *Display) getObject(id uint32) (Object, bool) {
+	obj, ok := d.obj.Get(id)
+	if obj.isInert() {
+		return Object{}, false
+	}
+	return obj, ok
 }
 
 // read blocks until data is available to be read from the Wayland socket. All
@@ -416,7 +413,7 @@ func (d *Display) handleDeleteId(id uint32) error {
 	if !ok {
 		return fmt.Errorf("received delete_id for non-existent object %d", id)
 	}
-	if !obj.inert {
+	if !obj.isInert() {
 		return fmt.Errorf("received delete_id for non-inert object %d", id)
 	}
 
@@ -490,7 +487,7 @@ func dispatchDisplayError(obj Object, m Message) error {
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(*Display).handleError(argObjectId, argCode, argMessage)
+	obj.dpy.handleError(argObjectId, argCode, argMessage)
 	return nil
 }
 
@@ -499,7 +496,7 @@ func dispatchDisplayDeleteId(obj Object, m Message) error {
 	if err != nil {
 		return err
 	}
-	obj.GetListener().(*Display).handleDeleteId(argId)
+	obj.dpy.handleDeleteId(argId)
 	return nil
 }
 

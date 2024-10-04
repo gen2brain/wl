@@ -28,3 +28,19 @@ var (
 	// unexpectedly truncated, dropping one or more arguments.
 	ErrShortMessage = errors.New("truncated message")
 )
+
+// Internal errors. These are only passed to panic().
+var (
+	// errInequalObject indicates that the Object passed to an objmap method
+	// was not equal to the object with that ID contained within the objmap.
+	errInequalObject = errors.New("object is not equal")
+
+	// errInsertNull indicates that an attempt to insert an object into an
+	// objmap failed because the object was null.
+	errInsertNull = errors.New("cannot insert null object")
+
+	// errNoClientIds indicates that an attempt to insert an object into an
+	// objmap failed because there were no available client object IDs
+	// remaining.
+	errNoClientIds = errors.New("no available client object IDs")
+)

@@ -1,6 +1,9 @@
 package wl
 
-import "fmt"
+import (
+	"fmt"
+	"unsafe"
+)
 
 // DispatchFunc is the function pointer type used for dispatching events on
 // Wayland protocol objects.
@@ -16,17 +19,23 @@ type Interface struct {
 
 // Object is the base of every Wayland protocol object.
 type Object struct {
-	dpy     *Display // Owning display
-	id      uint32   // Object ID, should only be modified by objmap
-	version uint32   // Object version
-	inert   bool     // Whether the object is inert (waiting for deletion)
+	// Object data. This is hidden from the user so that Objects are
+	// functionally immutable. Even if a user assigns one Object to another,
+	// they cannot change the underlying object data in the object map.
+	//
+	// This also has some positive performance implications (e.g. cheaper
+	// comparisons and fewer map writes.)
+	*objdata
+}
 
-	// listener is an object (of unknown type) which is connected to the
-	// Object by the user.
-	listener any
+// objdata contains the internal data for a Wayland protocol object.
+type objdata struct {
+	dpy      *Display // Owning display
+	listener any      // User-provided data
 
-	// Interface description for the object.
-	iface *Interface
+	iface   *Interface // Interface description for the object
+	id      uint32     // Object ID, must only be modified by objmap
+	version uint32     // Object version. MSB is used to store inertness
 }
 
 // objmap contains a mapping of all available Wayland objects on a connection to
@@ -42,22 +51,43 @@ type objmap struct {
 // given protocol interface into a string.
 type errorStrFunc func(uint32) string
 
-// numFdFunc is the function pointer type used to determine how many file
-// descriptors are needed to process an event on a Wayland protocol object.
-type numFdFunc func(uint16) (int, error)
-
-// Null represents a null Wayland object.
-var Null = Object{}
-
 // ID mapping ranges
 const (
 	idClientStart uint32 = 0x00000001
 	idClientEnd   uint32 = 0xFEFFFFFF
 	idServerStart uint32 = 0xFF000000
 	idServerEnd   uint32 = 0xFFFFFFFF
-	idNull        uint32 = 0x00000000
-	idDisplay     uint32 = 0x00000001
 )
+
+const (
+	idNull    uint32 = 0x00000000 // Null object ID
+	idDisplay uint32 = 0x00000001 // Display object ID
+)
+
+// Assert that [*objdata] and [Object] have equal memory layout (size and
+// alignment are equal.) These checks are in place to ensure [IsNull] is safe.
+var (
+	_ [unsafe.Alignof((*objdata)(nil))]struct{} = [unsafe.Alignof(Object{})]struct{}{}
+	_ [unsafe.Sizeof((*objdata)(nil))]struct{}  = [unsafe.Sizeof(Object{})]struct{}{}
+)
+
+// IsNull returns whether or not the given Wayland protocol object is null.
+func IsNull[T ~struct{ *objdata }](obj T) bool {
+	// This is cursed, but it needs to be done since Go does not allow access to
+	// the objdata field of obj. This is safe as far as I can tell, since:
+	//
+	//   1. It is not possible for users to construct a type which will pass the
+	//      type constraint check but which has a layout different from Object.
+	//   2. Object (which is the only type that should be able to satisfy the
+	//      type constraint) is equal in layout to *objdata.
+	//
+	// It would be possible to instead have cmd/scanner generate an IsNull
+	// method for every interface, but I don't like the amount of duplication
+	// that entails. SetListener at least provides a benefit (interface type
+	// checking.)
+	data := *(**objdata)(unsafe.Pointer(&obj))
+	return data == nil
+}
 
 // newObjmap creates a new empty objmap.
 func newObjmap() objmap {
@@ -71,11 +101,16 @@ func newObjmap() objmap {
 //
 // Note: Destroy should only be called by auto-generated code. It is not
 // intended for general use.
-func (o *Object) Destroy() {
+func (o Object) Destroy() {
 	if o.id >= idServerStart && o.id <= idServerEnd {
-		o.dpy.obj.Delete(*o)
+		// Server-created objects can be deleted outright, since the server
+		// will be notified of their deletion and decides when the ID can be
+		// reused.
+		o.dpy.obj.Delete(o)
 	} else {
-		*o = o.dpy.obj.MakeInert(*o)
+		// Client-created objects must be marked inert, since the ID cannot be
+		// reused until the server acknowledges their deletion.
+		o.dpy.obj.MakeInert(o)
 	}
 }
 
@@ -84,23 +119,23 @@ func (o *Object) Destroy() {
 //
 // Note: Enqueue should only be called by auto-generated code. It is not
 // intended for general use.
-func (o *Object) Enqueue(m Message) {
+func (o Object) Enqueue(m Message) {
 	o.dpy.write(m)
 }
 
 // GetDisplay returns the Display that this Object belongs to.
-func (o *Object) GetDisplay() *Display {
+func (o Object) GetDisplay() *Display {
 	return o.dpy
 }
 
 // GetId returns the ID of the Object.
-func (o *Object) GetId() uint32 {
+func (o Object) GetId() uint32 {
 	return o.id
 }
 
 // GetListener returns the listener object of unknown type (if any) associated
 // with this Object.
-func (o *Object) GetListener() any {
+func (o Object) GetListener() any {
 	return o.listener
 }
 
@@ -111,24 +146,25 @@ func (o *Object) GetListener() any {
 //
 // Note: MakeChild should only be called by auto-generated code. It is not
 // intended for general use.
-func (o *Object) MakeChild(id uint32, iface *Interface) Object {
+func (o Object) MakeChild(id uint32, iface *Interface) Object {
 	if iface == nil {
 		panic("MakeChild called with nil implementation")
 	}
 
 	obj := Object{
-		dpy:     o.dpy,
-		version: o.version,
-		iface:   iface,
+		objdata: &objdata{
+			dpy:     o.dpy,
+			version: o.version,
+			iface:   iface,
+		},
 	}
 
 	if id == 0 {
-		obj, _ := o.dpy.obj.InsertAuto(obj)
-		return obj
+		o.dpy.obj.InsertAuto(obj)
 	} else {
-		obj := o.dpy.obj.InsertAt(obj, id)
-		return obj
+		o.dpy.obj.InsertAt(obj, id)
 	}
+	return obj
 }
 
 // SetListener attempts to attach additional state of an unknown type to the
@@ -137,24 +173,35 @@ func (o *Object) MakeChild(id uint32, iface *Interface) Object {
 //
 // Note: SetListener should only be called by auto-generated code. It is not
 // intended for general use.
-func (o *Object) SetListener(listener any) {
+func (o Object) SetListener(listener any) {
 	if o.listener != nil {
 		panic("cannot overwrite listener object")
 	}
 
-	*o = o.dpy.obj.SetListener(*o, listener)
+	o.listener = listener
+}
+
+// isInert returns whether or not o is inert.
+func (o Object) isInert() bool {
+	return (o.version & (1 << 31)) != 0
+}
+
+// setInert marks o as inert.
+func (o Object) setInert() {
+	o.version |= (1 << 31)
 }
 
 // Delete removes the provided Object from the objmap. If the provided Object
 // does not exist, Delete will panic.
 func (m *objmap) Delete(obj Object) {
 	target := m.targetMap(obj.id)
+
 	mapObj, ok := target[obj.id]
 	if !ok {
 		panic(fmt.Sprintf("cannot find object %d", obj.id))
 	}
-	if obj != mapObj {
-		panic("object has been modified without updating map")
+	if obj.objdata != mapObj.objdata {
+		panic(errInequalObject)
 	}
 
 	delete(target, obj.id)
@@ -166,7 +213,7 @@ func (m *objmap) Get(id uint32) (Object, bool) {
 	// case when parsing protocol messages, so handling those cases gracefully
 	// here simplifies the generated code for reading and dispatching events.
 	if id == idNull {
-		return Null, true
+		return Object{}, true
 	}
 
 	target := m.targetMap(id)
@@ -181,18 +228,18 @@ func (m *objmap) Get(id uint32) (Object, bool) {
 // If an object with the given ID already exists, InsertAt will panic. If the
 // given object is invalid (i.e. equal to the zero value or without an
 // implementation), InsertAt will panic.
-func (m *objmap) InsertAt(obj Object, id uint32) Object {
-	if obj == (Object{}) {
-		panic("cannot insert zero value Object")
+func (m *objmap) InsertAt(obj Object, id uint32) {
+	if obj.objdata == nil {
+		panic(errInsertNull)
 	}
 
 	target := m.targetMap(id)
 	if _, ok := target[id]; ok {
 		panic("cannot overwrite existing object with InsertAt")
 	}
+
 	obj.id = id
 	target[id] = obj
-	return obj
 }
 
 // InsertAuto inserts the given Object into the client-side object map,
@@ -202,15 +249,15 @@ func (m *objmap) InsertAt(obj Object, id uint32) Object {
 // If there are no available client IDs, InsertAuto will panic. If the given
 // object is invalid (i.e. equal to the zero value or without an
 // implementation), InsertAuto will panic.
-func (m *objmap) InsertAuto(obj Object) (Object, uint32) {
-	if obj == (Object{}) {
-		panic("cannot insert zero value Object")
+func (m *objmap) InsertAuto(obj Object) {
+	if obj.objdata == nil {
+		panic(errInsertNull)
 	}
 
 	// Fast path: Client IDs are currently densely packed
 	if len(m.client) == int(m.clientMax) {
 		if m.clientMax == idClientEnd {
-			panic("no available client object IDs")
+			panic(errNoClientIds)
 		}
 
 		m.clientMax += 1
@@ -218,7 +265,7 @@ func (m *objmap) InsertAuto(obj Object) (Object, uint32) {
 
 		obj.id = id
 		m.client[id] = obj
-		return obj, id
+		return
 	}
 
 	// Slow path: Client IDs are not currently densely packed
@@ -232,10 +279,10 @@ func (m *objmap) InsertAuto(obj Object) (Object, uint32) {
 
 		obj.id = id
 		m.client[id] = obj
-		return obj, id
+		return
 	}
 
-	panic("no available client object IDs")
+	panic(errNoClientIds)
 }
 
 // MakeInert marks the given Object as "inert" in the objmap, meaning that it
@@ -243,44 +290,25 @@ func (m *objmap) InsertAuto(obj Object) (Object, uint32) {
 // by the server.
 //
 // If the given object does not exist in the map, MakeInert will panic.
-func (m *objmap) MakeInert(obj Object) Object {
+func (m *objmap) MakeInert(obj Object) {
 	target := m.targetMap(obj.id)
+
 	mapObj, ok := target[obj.id]
 	if !ok {
 		panic(fmt.Sprintf("cannot find object %d", obj.id))
 	}
 	if obj != mapObj {
-		panic("object has been modified without updating map")
+		panic(errInequalObject)
 	}
 
-	obj.inert = true
-	target[obj.id] = obj
-	return obj
-}
-
-// SetListener updates the listener for the given Object in the object map.
-// Overwriting a non-nil value from a previous call to SetListener is illegal
-// and will result in a panic.
-func (m *objmap) SetListener(obj Object, listener any) Object {
-	target := m.targetMap(obj.id)
-	mapObj, ok := target[obj.id]
-	if !ok {
-		panic(fmt.Sprintf("cannot find object %d", obj.id))
-	}
-	if obj != mapObj {
-		panic("object has been modified without updating map")
-	}
-
-	obj.listener = listener
-	target[obj.id] = obj
-	return obj
+	obj.setInert()
 }
 
 // targetMap returns the correct Go map object for the given object ID. If
 // [idNull] is given, targetMap will panic.
 func (m *objmap) targetMap(id uint32) map[uint32]Object {
 	if id == idNull {
-		panic("cannot interact with null object")
+		panic("targetMap(0) is illegal")
 	}
 
 	if id >= idClientStart && id <= idClientEnd {

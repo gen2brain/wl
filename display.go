@@ -224,6 +224,13 @@ func (d *Display) Flush() error {
 		if n < bufN || oobn < len(fdbuf) {
 			return errors.New("wrote short message")
 		}
+
+		// Close each file descriptor.
+		for _, fd := range fd[:fdN] {
+			if err := unix.Close(fd); err != nil {
+				return fmt.Errorf("close fd %d: %w", fd, err)
+			}
+		}
 	}
 }
 
@@ -404,6 +411,14 @@ func (d *Display) read() {
 // write places the given Wayland message into the Display's write queue.
 func (d *Display) write(m Message) {
 	d.wq.Write(m.buf[:m.bufPtr])
+
+	var err error
+	for i, fd := range m.fd {
+		m.fd[i], err = unix.Dup(fd)
+		if err != nil {
+			panic(fmt.Errorf("dup fd %d: %w", fd, err))
+		}
+	}
 	d.wq.WriteFd(m.fd)
 }
 

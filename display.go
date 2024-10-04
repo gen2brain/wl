@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -178,9 +179,13 @@ func (d *Display) Dispatch() error {
 			return nil
 		}
 
-		msg := <-d.rqData
-		d.rq.Write(msg.data)
-		d.rq.WriteFd(msg.fd)
+		select {
+		case msg := <-d.rqData:
+			d.rq.Write(msg.data)
+			d.rq.WriteFd(msg.fd)
+		case err := <-d.readErr:
+			return err
+		}
 	}
 }
 
@@ -191,7 +196,7 @@ func (d *Display) Dispatch() error {
 func (d *Display) Flush() error {
 	// Stack-allocated buffers for writing to the Wayland connection
 	var (
-		buf [65536]byte
+		buf [4096]byte
 		fd  [512]int
 	)
 
@@ -350,7 +355,7 @@ func (d *Display) read() {
 
 	var (
 		// Stack-allocated buffers for reading from the Wayland connection
-		buf   [65536]byte
+		buf   [4096]byte
 		fdbuf [512]byte
 
 		// File descriptors read from the socket
@@ -401,7 +406,7 @@ func (d *Display) read() {
 		// Queue the data to be read later. If the channel is full and the
 		// Display is closed, stop reading.
 		select {
-		case d.rqData <- msg{buf[:n], fd}:
+		case d.rqData <- msg{slices.Clone(buf[:n]), slices.Clone(fd)}:
 		case <-d.stopReading:
 			return
 		}

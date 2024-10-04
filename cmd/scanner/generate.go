@@ -67,7 +67,7 @@ func generate(proto meta.Protocol, opts genOptions) ([]byte, error) {
 // writeCopyright writes the copyright notice of a Wayland protocol to the top
 // of a Go source file.
 func writeCopyright(b *bytes.Buffer, copyright string) {
-	lines := fixCommentBlock(copyright)
+	lines := removeCommonIndentation(copyright)
 	for _, line := range lines {
 		b.WriteString("// ")
 		b.WriteString(line)
@@ -101,7 +101,7 @@ func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
 	}
 
 	if hasBody {
-		lines := fixCommentBlock(desc.Content)
+		lines := removeCommonIndentation(desc.Content)
 		for _, line := range lines {
 			ctx.Fmt("// %s\n", line)
 		}

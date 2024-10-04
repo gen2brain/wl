@@ -68,71 +68,32 @@ func camelCase(name string) string {
 	return strings.Join(parts, "")
 }
 
-// capitalize changes the first letter of the string to title case as long as it
-// is not part of an identifier (i.e. the first word does not have an
-// underscore.)
-func capitalize(str string) string {
-	// Check that the first word of the string is not an identifier.
-	underscore := strings.Index(str, "_")
-	space := strings.Index(str, " ")
-
+// capitalize changes the first word of summary to be capitalized as long as it
+// does not contain an underscore.
+func capitalize(summary string) string {
+	underscore := strings.Index(summary, "_")
+	space := strings.Index(summary, " ")
 	if underscore != -1 && underscore < space {
-		return str
+		return summary
 	}
 
-	// Change the first letter of the string to title case.
+	// Capitalize the first word.
 	firstRune := true
-
-	return strings.Map(func(r rune) rune {
+	summary = strings.Map(func(r rune) rune {
 		if firstRune {
 			firstRune = false
 			return unicode.ToTitle(r)
 		} else {
 			return r
 		}
-	}, str)
+	}, summary)
+	return summary
 }
 
 // fail prints the provided error message to the console and exits with code 1.
 func fail(msg ...any) {
 	fmt.Fprintln(os.Stderr, msg...)
 	os.Exit(1)
-}
-
-// fixContentBlock fixes a string acquired from within a Wayland protocol XML
-// element to remove common indentation in addition to any leading and trailing
-// blank lines.
-//
-// It is assumed that the first line of the block content will have the level of
-// indentation that should be stripped away from every line.
-func fixCommentBlock(block string) []string {
-	lines := strings.Split(strings.ReplaceAll(block, "\t", ""), "\n")
-
-	// Remove the first line if it is blank.
-	if len(lines) <= 1 {
-		return nil
-	}
-	if strings.TrimSpace(lines[0]) == "" {
-		lines = lines[1:]
-	}
-
-	// Remove the last line if it is blank.
-	if len(lines) <= 1 {
-		return nil
-	}
-	if strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-
-	// Remove indentation which is present in all lines.
-	indent := take(lines[0], func(c rune) bool {
-		return unicode.IsSpace(c)
-	})
-	for i := range lines {
-		lines[i] = strings.TrimPrefix(lines[i], indent)
-	}
-
-	return lines
 }
 
 // mapIter iterates over a map with a constant iteration order by sorting its
@@ -167,16 +128,41 @@ func pascalCase(str string) string {
 	return strings.Join(parts, "")
 }
 
-// take returns the leading substring of `str` for which `f` returned true.
-// The provided function `f` is called for each character of the provided string
-// until it returns false.
-func take(str string, f func(rune) bool) string {
-	runes := []rune(str)
-	for i := 0; i < len(runes); i++ {
-		if !f(runes[i]) {
-			return string(runes[:i])
+// removeCommonIndentation splits block into lines, removes the largest common
+// whitespace prefix from each line, and returns the result.
+func removeCommonIndentation(block string) []string {
+	lines := strings.Split(strings.ReplaceAll(block, "\t", " "), "\n")
+
+	// Remove leading and trailing blank lines.
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+
+	// Determine the largest common whitespace prefix.
+	n := 0
+
+outer:
+	for n = 0; true; n += 1 {
+		for _, line := range lines {
+			if len(line) == 0 {
+				// Blank line. Skip.
+				continue
+			}
+
+			if n >= len(line) || line[n] != ' ' {
+				break outer
+			}
 		}
 	}
 
-	return str
+	// Remove the common whitespace prefix from all lines.
+	for i, line := range lines {
+		if len(line) >= n {
+			lines[i] = line[n:]
+		}
+	}
+	return lines
 }

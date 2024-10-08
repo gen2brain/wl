@@ -44,6 +44,38 @@ func BenchmarkIdmapStart(b *testing.B) {
 	}
 }
 
+func TestIdmapInsertGet(t *testing.T) {
+	tc := []struct {
+		name  string
+		id    uint32
+		flags objflags
+		nil   bool
+	}{
+		{"ClientFree", idClientStart, flagFree, true},
+		{"ClientInert", idClientStart, flagInert, false},
+		{"ClientLive", idClientStart, 0, false},
+		{"ServerFree", idServerStart, flagFree, true},
+		{"ServerInert", idServerStart, flagInert, false},
+		{"ServerLive", idServerStart, 0, false},
+	}
+
+	for _, tc := range tc {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newIdmap()
+			data := &objdata{id: tc.id, flags: tc.flags}
+
+			if err := m.InsertAt(data, tc.id); err != nil {
+				t.Fatal(err)
+			}
+			entry := m.Get(tc.id)
+
+			if (entry == nil) != tc.nil {
+				t.Fatalf("expected (entry == nil) to equal %t, got %t", entry == nil, tc.nil)
+			}
+		})
+	}
+}
+
 func TestIsNull(t *testing.T) {
 	nonNull := Object{&objdata{}}
 	null := Object{}

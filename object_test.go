@@ -5,16 +5,23 @@ import (
 	"testing"
 )
 
-func BenchmarkObjmapRandom(b *testing.B) {
-	const numObjects = 16384
+const numObjects = 16384
 
+// makeIdmap makes an idmap with numObjects object entries beginning with an ID
+// equal to start.
+func makeIdmap(start uint32) (idmap, []*objdata) {
 	m := newIdmap()
 	data := make([]*objdata, numObjects)
-
-	for i := range data {
-		data[i] = &objdata{id: uint32(i) + idClientStart}
+	for i := range numObjects {
+		data[i] = &objdata{id: uint32(i) + start}
 		m.InsertAuto(data[i])
 	}
+
+	return m, data
+}
+
+func BenchmarkIdmapRandom(b *testing.B) {
+	m, data := makeIdmap(idClientStart)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i += 1 {
@@ -26,16 +33,8 @@ func BenchmarkObjmapRandom(b *testing.B) {
 	}
 }
 
-func BenchmarkObjmapStart(b *testing.B) {
-	const numObjects = 16384
-
-	m := newIdmap()
-	data := make([]*objdata, numObjects)
-
-	for i := range numObjects {
-		data[i] = &objdata{id: uint32(i) + idClientStart}
-		m.InsertAuto(data[i])
-	}
+func BenchmarkIdmapStart(b *testing.B) {
+	m, data := makeIdmap(idClientStart)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i += 1 {

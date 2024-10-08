@@ -27,20 +27,29 @@ var (
 	// ErrShortMessage indicates that a received Wayland message was
 	// unexpectedly truncated, dropping one or more arguments.
 	ErrShortMessage = errors.New("truncated message")
-)
 
-// Internal errors. These are only passed to panic().
-var (
-	// errInequalObject indicates that the Object passed to an objmap method
-	// was not equal to the object with that ID contained within the objmap.
-	errInequalObject = errors.New("object is not equal")
+	// errIdPack indicates that a call to [*idmap.InsertAt] provided an ID which
+	// did not respect the Wayland protocol's requirements for ID packing.
+	errIdPack = errors.New("id too large")
 
-	// errInsertNull indicates that an attempt to insert an object into an
-	// objmap failed because the object was null.
-	errInsertNull = errors.New("cannot insert null object")
+	// errInsertOverwrite indicates that an attempt to overwrite an existing
+	// object when inserting a new one was made.
+	errInsertOverwrite = errors.New("cannot overwrite object")
+
+	// errMismatch indicates that an attempt to modify object data in an idmap
+	// (i.e. by removing it) passed object data which did not match the map
+	// entry.
+	errMismatch = errors.New("mismatched object data")
 
 	// errNoClientIds indicates that an attempt to insert an object into an
 	// objmap failed because there were no available client object IDs
 	// remaining.
 	errNoClientIds = errors.New("no available client object IDs")
+
+	// errNoObject indicates that an attempt to lookup an object failed because
+	// it did not exist.
+	errNoObject = errors.New("no object found")
+
+	// errNullData indicates that null object data was provided to an idmap.
+	errNullData = errors.New("cannot use null object")
 )

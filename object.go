@@ -9,11 +9,15 @@ import (
 // Wayland protocol objects.
 type DispatchFunc func(Object, Message) error
 
+// ErrorStrFunc is the function pointer used to turn an error code for the
+// given protocol interface into a string.
+type ErrorStrFunc func(uint32) string
+
 // Interface contains the description of a single Wayland protocol interface.
 type Interface struct {
 	NumFd    []int          // Number of file descriptors per opcode
 	Dispatch []DispatchFunc // Event unmarshallers / dispatchers
-	ErrorStr errorStrFunc   // Error code stringer function
+	ErrorStr ErrorStrFunc   // Error code stringer function
 	Name     string         // Name, as it appears in the protocol XML
 }
 
@@ -28,40 +32,47 @@ type Object struct {
 	*objdata
 }
 
+// halfmap contains all of the necessary data to maintain an object map for one
+// ID range (either client or server).
+type halfmap struct {
+	data  []*objdata // Object data entries
+	free  uint32     // ID of free list entry (if any)
+	start uint32     // Starting ID for this halfmap
+}
+
+// idmap contains a mapping of IDs to Wayland objects for a single Wayland
+// connection.
+type idmap struct {
+	client, server halfmap // Map halves
+}
+
 // objdata contains the internal data for a Wayland protocol object.
 type objdata struct {
 	dpy      *Display // Owning display
 	listener any      // User-provided data
 
-	iface   *Interface // Interface description for the object
-	id      uint32     // Object ID, must only be modified by objmap
-	version uint32     // Object version. MSB is used to store inertness
+	iface   *Interface // Object interface description
+	id      uint32     // Object ID
+	version uint32     // Object version
+
+	flags objflags // Object flags
+	free  uint32   // Intrusive freelist index. Used by halfmap
 }
 
-// objmap contains a mapping of all available Wayland objects on a connection to
-// their IDs. ID allocation is performed in a manner compliant with the Wayland
-// specification, such that the ID `N` will not be used before `N-1`.
-type objmap struct {
-	client    map[uint32]Object // Client-created objects
-	server    map[uint32]Object // Server-created objects
-	clientMax uint32            // Maximum ID in use for client-created objects
-}
+// objflags contains miscellaneous state for a Wayland protocol object, such as
+// whether or not it is inert.
+type objflags uint32
 
-// errorStrFunc is the function pointer used to turn an error code for the
-// given protocol interface into a string.
-type errorStrFunc func(uint32) string
-
-// ID mapping ranges
 const (
 	idClientStart uint32 = 0x00000001
 	idClientEnd   uint32 = 0xFEFFFFFF
 	idServerStart uint32 = 0xFF000000
 	idServerEnd   uint32 = 0xFFFFFFFF
-)
+	idNull        uint32 = 0x00000000 // Null object ID
+	idDisplay     uint32 = 0x00000001 // Display object ID
 
-const (
-	idNull    uint32 = 0x00000000 // Null object ID
-	idDisplay uint32 = 0x00000001 // Display object ID
+	flagFree  objflags = (1 << 30) // Free list flag
+	flagInert objflags = (1 << 31) // Inert object flag
 )
 
 // Assert that [*objdata] and [Object] have equal memory layout (size and
@@ -89,11 +100,11 @@ func IsNull[T ~struct{ *objdata }](obj T) bool {
 	return data == nil
 }
 
-// newObjmap creates a new empty objmap.
-func newObjmap() objmap {
-	return objmap{
-		client: make(map[uint32]Object),
-		server: make(map[uint32]Object),
+// newIdmap creates a new empty idmap.
+func newIdmap() idmap {
+	return idmap{
+		client: halfmap{start: idClientStart},
+		server: halfmap{start: idServerStart},
 	}
 }
 
@@ -106,11 +117,11 @@ func (o Object) Destroy() {
 		// Server-created objects can be deleted outright, since the server
 		// will be notified of their deletion and decides when the ID can be
 		// reused.
-		o.dpy.obj.Delete(o)
+		o.dpy.id.Remove(o.objdata)
 	} else {
 		// Client-created objects must be marked inert, since the ID cannot be
 		// reused until the server acknowledges their deletion.
-		o.dpy.obj.MakeInert(o)
+		o.dpy.id.MakeInert(o.objdata)
 	}
 }
 
@@ -146,25 +157,22 @@ func (o Object) GetListener() any {
 //
 // Note: MakeChild should only be called by auto-generated code. It is not
 // intended for general use.
-func (o Object) MakeChild(id uint32, iface *Interface) Object {
+func (o Object) MakeChild(id uint32, iface *Interface) (Object, error) {
 	if iface == nil {
-		panic("MakeChild called with nil implementation")
+		panic("MakeChild called with nil interface description")
 	}
 
-	obj := Object{
-		objdata: &objdata{
-			dpy:     o.dpy,
-			version: o.version,
-			iface:   iface,
-		},
+	data := &objdata{
+		dpy:     o.dpy,
+		version: o.version,
+		iface:   iface,
 	}
 
 	if id == 0 {
-		o.dpy.obj.InsertAuto(obj)
+		return Object{data}, o.dpy.id.InsertAuto(data)
 	} else {
-		o.dpy.obj.InsertAt(obj, id)
+		return Object{data}, o.dpy.id.InsertAt(data, id)
 	}
-	return obj
 }
 
 // SetListener attempts to attach additional state of an unknown type to the
@@ -181,141 +189,172 @@ func (o Object) SetListener(listener any) {
 	o.listener = listener
 }
 
-// isInert returns whether or not o is inert.
-func (o Object) isInert() bool {
-	return (o.version & (1 << 31)) != 0
-}
-
-// setInert marks o as inert.
-func (o Object) setInert() {
-	o.version |= (1 << 31)
-}
-
-// Delete removes the provided Object from the objmap. If the provided Object
-// does not exist, Delete will panic.
-func (m *objmap) Delete(obj Object) {
-	target := m.targetMap(obj.id)
-
-	mapObj, ok := target[obj.id]
-	if !ok {
-		panic(fmt.Sprintf("cannot find object %d", obj.id))
-	}
-	if obj.objdata != mapObj.objdata {
-		panic(errInequalObject)
-	}
-
-	delete(target, obj.id)
-}
-
-// Get attempts to retrieve the object with the specified ID from the objmap.
-func (m *objmap) Get(id uint32) (Object, bool) {
-	// targetMap will panic if given a null ID. Receiving null IDs is a common
-	// case when parsing protocol messages, so handling those cases gracefully
-	// here simplifies the generated code for reading and dispatching events.
+// Get attempts to retrieve object data for an object with the given ID from the
+// idmap. The returned objdata, if any, may be for an inert object.
+func (m *idmap) Get(id uint32) *objdata {
 	if id == idNull {
-		return Object{}, true
+		return nil
 	}
 
-	target := m.targetMap(id)
-	obj, ok := target[id]
+	half, hid := m.target(id)
+	if uint32(len(half.data)) <= hid {
+		return nil
+	}
 
-	return obj, ok
+	data := half.data[hid]
+	if !data.flags.IsFree() {
+		return data
+	} else {
+		return nil
+	}
 }
 
-// InsertAt inserts the given Object into the specified location in the objmap.
-// The modified object will be returned.
-//
-// If an object with the given ID already exists, InsertAt will panic. If the
-// given object is invalid (i.e. equal to the zero value or without an
-// implementation), InsertAt will panic.
-func (m *objmap) InsertAt(obj Object, id uint32) {
-	if obj.objdata == nil {
-		panic(errInsertNull)
+// InsertAt attempts to insert a new object with the given data and ID into the
+// idmap.
+func (m *idmap) InsertAt(data *objdata, id uint32) error {
+	if data == nil {
+		panic(errNullData)
 	}
 
-	target := m.targetMap(id)
-	if _, ok := target[id]; ok {
-		panic("cannot overwrite existing object with InsertAt")
-	}
+	half, hid := m.target(id)
+	halfLen := uint32(len(half.data))
 
-	obj.id = id
-	target[id] = obj
-}
-
-// InsertAuto inserts the given Object into the client-side object map,
-// assigning it the first available ID from the client object ID range. The
-// modified Object and used ID will be returned.
-//
-// If there are no available client IDs, InsertAuto will panic. If the given
-// object is invalid (i.e. equal to the zero value or without an
-// implementation), InsertAuto will panic.
-func (m *objmap) InsertAuto(obj Object) {
-	if obj.objdata == nil {
-		panic(errInsertNull)
-	}
-
-	// Fast path: Client IDs are currently densely packed
-	if len(m.client) == int(m.clientMax) {
-		if m.clientMax == idClientEnd {
-			panic(errNoClientIds)
+	if halfLen == hid {
+		// Append to the end of the object ID map.
+		half.data = append(half.data, data)
+	} else if hid < halfLen {
+		if !half.data[hid].flags.IsFree() {
+			return fmt.Errorf("%w: id=%d, hid=%d", errInsertOverwrite, id, hid)
 		}
 
-		m.clientMax += 1
-		id := m.clientMax
-
-		obj.id = id
-		m.client[id] = obj
-		return
+		// Update the freelist's starting index and replace the freelist objdata
+		// entry.
+		half.free = half.data[hid].free
+		half.data[hid] = data
+	} else {
+		// If the given object ID does not respect the dense packing
+		// requirement, the insertion attempt must not succeed.
+		return fmt.Errorf("%w: id=%d, hid=%d", errIdPack, id, hid)
 	}
 
-	// Slow path: Client IDs are not currently densely packed
-	// TODO: Use a data structure to more efficiently lookup which IDs are
-	// unused.
-	for id := idClientStart; id < idClientEnd; id += 1 {
-		_, ok := m.client[id]
-		if ok {
-			continue
+	return nil
+}
+
+// InsertAuto attempts to insert a new object with the given data into any
+// available client slot in the idmap. The id field of data will be modified to
+// reflect its automatically assigned object ID.
+func (m *idmap) InsertAuto(data *objdata) error {
+	if data == nil {
+		panic(errNullData)
+	}
+
+	half := &m.client
+	halfLen := uint32(len(half.data))
+
+	// No free objdata entries. Append to the end of the object ID map.
+	if half.free == idNull {
+		// If there are no free objdata entries and all client object IDs have
+		// been exhausted, there is not much we can do.
+		if halfLen == idClientEnd {
+			return errNoClientIds
 		}
 
-		obj.id = id
-		m.client[id] = obj
-		return
+		// This ID calculation is correct since the client ID range starts at 1.
+		half.data = append(half.data, data)
+		data.id = uint32(len(half.data))
+		return nil
 	}
 
-	panic(errNoClientIds)
+	// Ensure the freelist index is correct.
+	hid := half.free - half.start
+	if !half.data[hid].flags.IsFree() {
+		panic("freelist index points to live object")
+	}
+
+	// Update the freelist's starting index and replace the freelist objdata
+	// entry.
+	half.free = half.data[hid].free
+	half.data[hid] = data
+	data.id = uint32(hid) + idClientStart
+
+	return nil
 }
 
-// MakeInert marks the given Object as "inert" in the objmap, meaning that it
-// has been deleted client-side but its deletion has not yet been acknowledged
-// by the server.
+// MakeInert marks the given objdata as inert, meaning that it has been deleted
+// client-side but the server has not yet acknowledged its deletion.
+func (m *idmap) MakeInert(data *objdata) error {
+	if data == nil {
+		panic(errNullData)
+	}
+
+	entry := m.Get(data.id)
+	if entry == nil {
+		return fmt.Errorf("%w: id=%d", errNoObject, data.id)
+	} else if entry != data {
+		return fmt.Errorf("%w: entry=%p, data=%p", errMismatch, entry, data)
+	}
+
+	data.flags.SetInert()
+	return nil
+}
+
+// Remove removes the provided object data from m, marking its entry as free.
+func (m *idmap) Remove(data *objdata) error {
+	if data == nil {
+		panic(errNullData)
+	}
+
+	entry := m.Get(data.id)
+	if entry == nil {
+		return fmt.Errorf("%w: id=%d", errNoObject, data.id)
+	} else if entry != data {
+		return fmt.Errorf("%w: entry=%p, data=%p", errMismatch, entry, data)
+	}
+
+	// Turn the object data into a freelist entry and update the appropriate
+	// halfmap's freelist index.
+	//
+	// Reallocate the object data so that other pointers do not reference the
+	// freelist entry.
+	half, hid := m.target(data.id)
+	half.data[hid] = &objdata{free: half.free, flags: flagFree}
+	half.free = hid + half.start
+
+	return nil
+}
+
+// target returns the halfmap which contains the given object ID, as well as
+// the index of that object ID in the halfmap.
 //
-// If the given object does not exist in the map, MakeInert will panic.
-func (m *objmap) MakeInert(obj Object) {
-	target := m.targetMap(obj.id)
-
-	mapObj, ok := target[obj.id]
-	if !ok {
-		panic(fmt.Sprintf("cannot find object %d", obj.id))
-	}
-	if obj != mapObj {
-		panic(errInequalObject)
-	}
-
-	obj.setInert()
-}
-
-// targetMap returns the correct Go map object for the given object ID. If
-// [idNull] is given, targetMap will panic.
-func (m *objmap) targetMap(id uint32) map[uint32]Object {
+// target panics if id is equal to [idNull].
+func (m *idmap) target(id uint32) (*halfmap, uint32) {
 	if id == idNull {
-		panic("targetMap(0) is illegal")
+		panic("cannot target null id")
 	}
 
 	if id >= idClientStart && id <= idClientEnd {
-		return m.client
-	} else if id >= idServerStart && id <= idServerEnd {
-		return m.server
+		return &m.client, id - idClientStart
 	} else {
-		panic("unreachable")
+		return &m.server, id - idServerStart
 	}
+}
+
+// IsFree returns whether or not o has the freelist entry bit set.
+func (o *objflags) IsFree() bool {
+	return (*o & flagFree) != 0
+}
+
+// IsInert returns whether or not o has the inert bit set.
+func (o *objflags) IsInert() bool {
+	return (*o & flagInert) != 0
+}
+
+// SetFree sets the freelist bit in o to true.
+func (o *objflags) SetFree() {
+	*o |= flagFree
+}
+
+// SetInert sets the inert bit in o to true.
+func (o *objflags) SetInert() {
+	*o |= flagInert
 }

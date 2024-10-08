@@ -104,15 +104,22 @@ func (m *Message) ReadObject(dpy *Display, nullable bool) (Object, error) {
 	if err != nil {
 		return Object{}, err
 	}
-	if id == idNull && !nullable {
-		return Object{}, ErrNonNullable
+	if id == idNull {
+		if nullable {
+			return Object{}, nil
+		} else {
+			return Object{}, ErrNonNullable
+		}
 	}
 
-	obj, ok := dpy.getObject(id)
-	if !ok {
+	objdata := dpy.id.Get(id)
+	if objdata == nil {
 		return Object{}, ErrInvalidObject
 	}
-	return obj, nil
+	if objdata.flags.IsInert() {
+		return Object{}, nil
+	}
+	return Object{objdata}, nil
 }
 
 // ReadNewId attempts to read an object ID from m and create a new child object
@@ -129,7 +136,7 @@ func (m *Message) ReadNewId(parent Object, iface *Interface) (Object, error) {
 		return Object{}, ErrNonNullable
 	}
 
-	return parent.MakeChild(id, iface), nil
+	return parent.MakeChild(id, iface)
 }
 
 // ReadArray attempts to read a byte array from m.
@@ -260,7 +267,10 @@ func (m *Message) WriteNewIdDynamic(dpy *Display, iface *Interface, version uint
 // If m is too short or no more object IDs are available, then WriteNewIdStatic
 // will panic.
 func (m *Message) WriteNewIdStatic(x Object, iface *Interface) Object {
-	obj := x.MakeChild(0, iface)
+	obj, err := x.MakeChild(0, iface)
+	if err != nil {
+		panic(err)
+	}
 	m.WriteUint(obj.GetId())
 
 	return obj

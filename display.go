@@ -25,7 +25,7 @@ type Display struct {
 	stopReading chan struct{} // Signals that the reader goroutine should stop
 	readErr     chan error    // Contains the error, if any, from the reader
 
-	obj   objmap // Map of all available Wayland objects
+	id    idmap  // Map of all available Wayland objects
 	proxy Object // Client-side proxy for wl_display (object 1)
 }
 
@@ -88,20 +88,21 @@ func NewDisplay(name string) (*Display, error) {
 		done:        make(chan struct{}, 1),
 		stopReading: make(chan struct{}, 1),
 		readErr:     make(chan error, 1),
-		obj:         newObjmap(),
+		id:          newIdmap(),
 	}
 
-	dpy.proxy = Object{
-		objdata: &objdata{
-			dpy:      dpy,
-			listener: dpy,
+	proxyData := &objdata{
+		dpy:      dpy,
+		listener: dpy,
 
-			iface:   &DisplayInterface,
-			id:      idDisplay,
-			version: 1,
-		},
+		iface:   &DisplayInterface,
+		id:      idDisplay,
+		version: 1,
 	}
-	dpy.obj.InsertAt(dpy.proxy, idDisplay)
+	dpy.proxy = Object{proxyData}
+	if err := dpy.id.InsertAt(proxyData, idDisplay); err != nil {
+		panic(err)
+	}
 
 	go dpy.read()
 
@@ -249,17 +250,15 @@ func (d *Display) NewObject(iface *Interface, version uint32) Object {
 		panic("NewObject called with nil implementation")
 	}
 
-	obj := Object{
-		objdata: &objdata{
-			dpy: d,
+	data := &objdata{
+		dpy: d,
 
-			iface:   iface,
-			version: version,
-		},
+		iface:   iface,
+		version: version,
 	}
 
-	d.obj.InsertAuto(obj)
-	return obj
+	d.id.InsertAuto(data)
+	return Object{data}
 }
 
 // Roundtrip blocks until the Wayland server on the other end of the connection
@@ -300,15 +299,15 @@ func (d *Display) dispatch() (int, error) {
 		// number of file descriptors associated with the event.
 		id := hdr.Id()
 		op := hdr.Op()
-		obj, ok := d.obj.Get(id)
-		if !ok {
+		objdata := d.id.Get(id)
+		if objdata == nil {
 			return n, fmt.Errorf("cannot dispatch event for non-existent object %d", id)
 		}
 
-		if len(obj.iface.NumFd) <= int(op) {
+		if len(objdata.iface.NumFd) <= int(op) {
 			return n, fmt.Errorf("%w: %d", ErrInvalidOpcode, op)
 		}
-		numFd := obj.iface.NumFd[op]
+		numFd := objdata.iface.NumFd[op]
 
 		// Read the file descriptors from the queue. If the object is inert or
 		// does not have a listener attached, close the file descriptors and
@@ -319,7 +318,7 @@ func (d *Display) dispatch() (int, error) {
 			// full messages to read at this time.
 			return n, nil
 		}
-		if obj.isInert() || obj.listener == nil {
+		if objdata.flags.IsInert() || objdata.listener == nil {
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}
@@ -328,21 +327,11 @@ func (d *Display) dispatch() (int, error) {
 		}
 
 		// Dispatch the event.
-		if err := obj.iface.Dispatch[op](obj, newMessageFrom(data, fds)); err != nil {
+		if err := objdata.iface.Dispatch[op](Object{objdata}, newMessageFrom(data, fds)); err != nil {
 			return n, fmt.Errorf("interface dispatch: %w", err)
 		}
 		n += 1
 	}
-}
-
-// getObject attempts to get the Object with the specified ID. If no such object
-// exists in the Wayland connection, a null object will be returned.
-func (d *Display) getObject(id uint32) (Object, bool) {
-	obj, ok := d.obj.Get(id)
-	if obj.isInert() {
-		return Object{}, false
-	}
-	return obj, ok
 }
 
 // read blocks until data is available to be read from the Wayland socket. All
@@ -429,15 +418,15 @@ func (d *Display) write(m Message) {
 
 // handleDeleteId handles delete_id events for the global display object.
 func (d *Display) handleDeleteId(id uint32) error {
-	obj, ok := d.obj.Get(id)
-	if !ok {
+	objdata := d.id.Get(id)
+	if objdata == nil {
 		return fmt.Errorf("received delete_id for non-existent object %d", id)
 	}
-	if !obj.isInert() {
+	if !objdata.flags.IsInert() {
 		return fmt.Errorf("received delete_id for non-inert object %d", id)
 	}
 
-	d.obj.Delete(obj)
+	d.id.Remove(objdata)
 	return nil
 }
 

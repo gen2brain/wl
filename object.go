@@ -32,11 +32,19 @@ type Object struct {
 	*objdata
 }
 
+// fidx represents an index into the free list, or the lack of one. fidx ensures
+// that the zero value means "no index".
+//
+// If fidx contains an array index, data will be equal to idx + 1.
+type fidx struct {
+	data uint32
+}
+
 // halfmap contains all of the necessary data to maintain an object map for one
 // ID range (either client or server).
 type halfmap struct {
 	data  []*objdata // Object data entries
-	free  uint32     // ID of free list entry (if any)
+	free  fidx       // Free list index, if any
 	start uint32     // Starting ID for this halfmap
 }
 
@@ -46,7 +54,8 @@ type idmap struct {
 	client, server halfmap // Map halves
 }
 
-// objdata contains the internal data for a Wayland protocol object.
+// objdata contains the internal data for a Wayland protocol object. It also
+// serves as an intrusive freelist for halfmap.
 type objdata struct {
 	dpy      *Display // Owning display
 	listener any      // User-provided data
@@ -56,7 +65,7 @@ type objdata struct {
 	version uint32     // Object version
 
 	flags objflags // Object flags
-	free  uint32   // Intrusive freelist index. Used by halfmap
+	free  fidx     // Intrusive freelist index. Used by halfmap
 }
 
 // objflags contains miscellaneous state for a Wayland protocol object, such as
@@ -189,6 +198,16 @@ func (o Object) SetListener(listener any) {
 	o.listener = listener
 }
 
+// get converts the value stored within f to an array index if it exists.
+func (f *fidx) get() (uint32, bool) {
+	return f.data - 1, f.data != 0
+}
+
+// set sets the value of f to be equal to the given array index.
+func (f *fidx) set(idx uint32) {
+	f.data = idx + 1
+}
+
 // Get attempts to retrieve object data for an object with the given ID from the
 // idmap. The returned objdata, if any, may be for an inert object.
 func (m *idmap) Get(id uint32) *objdata {
@@ -252,7 +271,8 @@ func (m *idmap) InsertAuto(data *objdata) error {
 	halfLen := uint32(len(half.data))
 
 	// No free objdata entries. Append to the end of the object ID map.
-	if half.free == idNull {
+	free, ok := half.free.get()
+	if !ok {
 		// If there are no free objdata entries and all client object IDs have
 		// been exhausted, there is not much we can do.
 		if halfLen == idClientEnd {
@@ -266,16 +286,15 @@ func (m *idmap) InsertAuto(data *objdata) error {
 	}
 
 	// Ensure the freelist index is correct.
-	hid := half.free - half.start
-	if !half.data[hid].flags.IsFree() {
+	if !half.data[free].flags.IsFree() {
 		panic("freelist index points to live object")
 	}
 
 	// Update the freelist's starting index and replace the freelist objdata
 	// entry.
-	half.free = half.data[hid].free
-	half.data[hid] = data
-	data.id = uint32(hid) + idClientStart
+	half.free = half.data[free].free
+	half.data[free] = data
+	data.id = free + idClientStart
 
 	return nil
 }
@@ -318,7 +337,7 @@ func (m *idmap) Remove(data *objdata) error {
 	// freelist entry.
 	half, hid := m.target(data.id)
 	half.data[hid] = &objdata{free: half.free, flags: flagFree}
-	half.free = hid + half.start
+	half.free.set(hid)
 
 	return nil
 }

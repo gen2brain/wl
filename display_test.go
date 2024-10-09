@@ -22,6 +22,24 @@ func (l *registryListener) GlobalRemove(name uint32) {
 	// No-op.
 }
 
+// BenchmarkRoundtrip tests the speed of display roundtrips. To be clear: this
+// is not a good benchmark, since it depends on e.g. the scheduler and the
+// user's compositor.
+func BenchmarkRoundtrip(b *testing.B) {
+	dpy, err := wl.NewDisplay("")
+	if err != nil {
+		b.Fatal(fmt.Errorf("open: %w", err))
+	}
+	defer dpy.Close()
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i += 1 {
+		if err := dpy.Roundtrip(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // TestNewDisplay opens a Wayland connection and closes it.
 //
 // TODO: Run a Wayland server and use it in the test

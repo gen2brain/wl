@@ -96,11 +96,10 @@ func NewDisplay(name string) (*Display, error) {
 		listener: dpy,
 
 		iface:   &DisplayInterface,
-		id:      idDisplay,
 		version: 1,
 	}
 	dpy.proxy = Object{proxyData}
-	if err := dpy.id.InsertAt(proxyData, idDisplay); err != nil {
+	if err := dpy.id.InsertAuto(proxyData); err != nil {
 		panic(err)
 	}
 

@@ -1,9 +1,6 @@
 package wl
 
-import (
-	"fmt"
-	"unsafe"
-)
+import "unsafe"
 
 // DispatchFunc is the function pointer type used for dispatching events on
 // Wayland protocol objects.
@@ -36,16 +33,14 @@ type Object struct {
 // that the zero value means "no index".
 //
 // If fidx contains an array index, data will be equal to idx + 1.
-type fidx struct {
-	data uint32
-}
+type fidx uint32
 
 // halfmap contains all of the necessary data to maintain an object map for one
 // ID range (either client or server).
 type halfmap struct {
-	data  []*objdata // Object data entries
-	free  fidx       // Free list index, if any
-	start uint32     // Starting ID for this halfmap
+	data       []*objdata // Object data entries
+	free       fidx       // Free list index, if any
+	start, end uint32
 }
 
 // idmap contains a mapping of IDs to Wayland objects for a single Wayland
@@ -112,8 +107,8 @@ func IsNull[T ~struct{ *objdata }](obj T) bool {
 // newIdmap creates a new empty idmap.
 func newIdmap() idmap {
 	return idmap{
-		client: halfmap{start: idClientStart},
-		server: halfmap{start: idServerStart},
+		client: halfmap{start: idClientStart, end: idClientEnd},
+		server: halfmap{start: idServerStart, end: idServerEnd},
 	}
 }
 
@@ -199,13 +194,136 @@ func (o Object) SetListener(listener any) {
 }
 
 // get converts the value stored within f to an array index if it exists.
-func (f *fidx) get() (uint32, bool) {
-	return f.data - 1, f.data != 0
+func (f fidx) get() (uint32, bool) {
+	return uint32(f) - 1, f != 0
 }
 
 // set sets the value of f to be equal to the given array index.
 func (f *fidx) set(idx uint32) {
-	f.data = idx + 1
+	*f = fidx(idx + 1)
+}
+
+// Get attempts to retrieve object data for an object with the given ID from the
+// halfmap. The returned objdata, if any, may be for an inert object.
+func (m *halfmap) Get(id uint32) *objdata {
+	hid := m.target(id)
+
+	if len(m.data) <= int(hid) {
+		return nil
+	}
+
+	data := m.data[hid]
+	if !data.flags.IsFree() {
+		return data
+	} else {
+		return nil
+	}
+}
+
+// InsertAt attempts to insert a new object with the given data and ID into the
+// halfmap.
+//
+// It is the responsibility of the caller to ensure that InsertAt is called on
+// the correct halfmap.
+func (m *halfmap) InsertAt(data *objdata, id uint32) error {
+	hid := m.target(id)
+	hlen := uint32(len(m.data))
+
+	if hlen == hid {
+		// Append to the end of the entries array.
+		m.data = append(m.data, data)
+	} else if hid < hlen {
+		// Modify an existing element. Do not bother to update the free list,
+		// since it cannot be used on a halfmap if this method is called.
+		if !m.data[hid].flags.IsFree() {
+			return errInsertOverwrite
+		}
+
+		m.data[hid] = data
+	} else {
+		// The given ID does not respect the dense ID packing requirement: id-1
+		// has not been previously used at some point.
+		return errIdPack
+	}
+
+	data.id = id
+	return nil
+}
+
+// InsertAuto attempts to insert a new object with the given data into any
+// available slot in the halfmap. The id field of data will be modified to
+// reflect its automatically assigned object ID.
+//
+// It is the responsibility of the caller to ensure that InsertAuto is called
+// on the correct halfmap.
+func (m *halfmap) InsertAuto(data *objdata) error {
+	free, ok := m.free.get()
+	hlen := uint32(len(m.data))
+
+	if !ok {
+		// There are no free object entries and no more IDs to allocate.
+		if hlen > m.end-m.start {
+			return errNoSpace
+		}
+
+		// Add the data to the halfmap and calculate the object's ID.
+		m.data = append(m.data, data)
+		data.id = m.start + hlen
+		return nil
+	}
+
+	if !m.data[free].flags.IsFree() {
+		panic("freelist index points to live object")
+	}
+
+	// Update the halfmap's freelist index, then replace the map entry and
+	// calculate the object's ID.
+	m.free = m.data[free].free
+
+	m.data[free] = data
+	data.id = m.start + free
+	return nil
+}
+
+// MakeInert marks the given objdata as inert, meaning that it has been deleted
+// client-side but the server has not yet acknowledged its deletion.
+//
+// It is the responsibility of the caller to ensure that MarkInert is called on
+// the correct halfmap.
+func (m *halfmap) MakeInert(data *objdata) error {
+	entry := m.Get(data.id)
+	if entry == nil {
+		return errNoObject
+	} else if entry != data {
+		return errMismatch
+	}
+
+	data.flags.SetInert()
+	return nil
+}
+
+// Remove removes the provided object data from m, marking its entry as free.
+func (m *halfmap) Remove(data *objdata) error {
+	entry := m.Get(data.id)
+	if entry == nil {
+		return errNoObject
+	} else if entry != data {
+		return errMismatch
+	}
+
+	hid := m.target(data.id)
+	m.data[hid] = &objdata{free: m.free, flags: flagFree}
+	m.free.set(hid)
+
+	return nil
+}
+
+// target converts the given object ID into an index into m.data.
+func (m *halfmap) target(id uint32) uint32 {
+	if id < m.start {
+		panic("invalid target ID")
+	}
+	return id - m.start
 }
 
 // Get attempts to retrieve object data for an object with the given ID from the
@@ -215,17 +333,8 @@ func (m *idmap) Get(id uint32) *objdata {
 		return nil
 	}
 
-	half, hid := m.target(id)
-	if uint32(len(half.data)) <= hid {
-		return nil
-	}
-
-	data := half.data[hid]
-	if !data.flags.IsFree() {
-		return data
-	} else {
-		return nil
-	}
+	half := m.target(id)
+	return half.Get(id)
 }
 
 // InsertAt attempts to insert a new object with the given data and ID into the
@@ -235,28 +344,13 @@ func (m *idmap) InsertAt(data *objdata, id uint32) error {
 		panic(errNullData)
 	}
 
-	half, hid := m.target(id)
-	halfLen := uint32(len(half.data))
-
-	if halfLen == hid {
-		// Append to the end of the object ID map.
-		half.data = append(half.data, data)
-	} else if hid < halfLen {
-		if !half.data[hid].flags.IsFree() {
-			return fmt.Errorf("%w: id=%d, hid=%d", errInsertOverwrite, id, hid)
-		}
-
-		// Update the freelist's starting index and replace the freelist objdata
-		// entry.
-		half.free = half.data[hid].free
-		half.data[hid] = data
-	} else {
-		// If the given object ID does not respect the dense packing
-		// requirement, the insertion attempt must not succeed.
-		return fmt.Errorf("%w: id=%d, hid=%d", errIdPack, id, hid)
+	half := m.target(id)
+	if half == &m.client {
+		// InsertAt must not be called for client object IDs, since it will
+		// break the freelist.
+		panic(errWrongHalf)
 	}
-
-	return nil
+	return half.InsertAt(data, id)
 }
 
 // InsertAuto attempts to insert a new object with the given data into any
@@ -267,36 +361,7 @@ func (m *idmap) InsertAuto(data *objdata) error {
 		panic(errNullData)
 	}
 
-	half := &m.client
-	halfLen := uint32(len(half.data))
-
-	// No free objdata entries. Append to the end of the object ID map.
-	free, ok := half.free.get()
-	if !ok {
-		// If there are no free objdata entries and all client object IDs have
-		// been exhausted, there is not much we can do.
-		if halfLen == idClientEnd {
-			return errNoClientIds
-		}
-
-		// This ID calculation is correct since the client ID range starts at 1.
-		half.data = append(half.data, data)
-		data.id = uint32(len(half.data))
-		return nil
-	}
-
-	// Ensure the freelist index is correct.
-	if !half.data[free].flags.IsFree() {
-		panic("freelist index points to live object")
-	}
-
-	// Update the freelist's starting index and replace the freelist objdata
-	// entry.
-	half.free = half.data[free].free
-	half.data[free] = data
-	data.id = free + idClientStart
-
-	return nil
+	return m.client.InsertAuto(data)
 }
 
 // MakeInert marks the given objdata as inert, meaning that it has been deleted
@@ -306,15 +371,13 @@ func (m *idmap) MakeInert(data *objdata) error {
 		panic(errNullData)
 	}
 
-	entry := m.Get(data.id)
-	if entry == nil {
-		return fmt.Errorf("%w: id=%d", errNoObject, data.id)
-	} else if entry != data {
-		return fmt.Errorf("%w: entry=%p, data=%p", errMismatch, entry, data)
+	half := m.target(data.id)
+	if half == &m.server {
+		// MakeInert must not be called for server object IDs, since the
+		// deferred deletion behavior only applies to client objects.
+		panic(errWrongHalf)
 	}
-
-	data.flags.SetInert()
-	return nil
+	return half.MakeInert(data)
 }
 
 // Remove removes the provided object data from m, marking its entry as free.
@@ -323,38 +386,22 @@ func (m *idmap) Remove(data *objdata) error {
 		panic(errNullData)
 	}
 
-	entry := m.Get(data.id)
-	if entry == nil {
-		return fmt.Errorf("%w: id=%d", errNoObject, data.id)
-	} else if entry != data {
-		return fmt.Errorf("%w: entry=%p, data=%p", errMismatch, entry, data)
-	}
-
-	// Turn the object data into a freelist entry and update the appropriate
-	// halfmap's freelist index.
-	//
-	// Reallocate the object data so that other pointers do not reference the
-	// freelist entry.
-	half, hid := m.target(data.id)
-	half.data[hid] = &objdata{free: half.free, flags: flagFree}
-	half.free.set(hid)
-
-	return nil
+	half := m.target(data.id)
+	return half.Remove(data)
 }
 
-// target returns the halfmap which contains the given object ID, as well as
-// the index of that object ID in the halfmap.
+// target returns the halfmap which contains the given object ID.
 //
 // target panics if id is equal to [idNull].
-func (m *idmap) target(id uint32) (*halfmap, uint32) {
+func (m *idmap) target(id uint32) *halfmap {
 	if id == idNull {
 		panic("cannot target null id")
 	}
 
 	if id >= idClientStart && id <= idClientEnd {
-		return &m.client, id - idClientStart
+		return &m.client
 	} else {
-		return &m.server, id - idServerStart
+		return &m.server
 	}
 }
 

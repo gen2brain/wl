@@ -41,15 +41,18 @@ var (
 	// entry.
 	errMismatch = errors.New("mismatched object data")
 
-	// errNoClientIds indicates that an attempt to insert an object into an
-	// objmap failed because there were no available client object IDs
-	// remaining.
-	errNoClientIds = errors.New("no available client object IDs")
-
 	// errNoObject indicates that an attempt to lookup an object failed because
 	// it did not exist.
 	errNoObject = errors.New("no object found")
 
+	// errNoSpace indicates that an attempt to insert an object into an
+	// objmap failed because there were no available object IDs remaining.
+	errNoSpace = errors.New("no available object IDs")
+
 	// errNullData indicates that null object data was provided to an idmap.
 	errNullData = errors.New("cannot use null object")
+
+	// errWrongHalf indicates that an object map operation was attempted in an
+	// invalid halfmap.
+	errWrongHalf = errors.New("operation in wrong halfmap")
 )

@@ -1,7 +1,5 @@
 package wl
 
-import "unsafe"
-
 // DispatchFunc is the function pointer type used for dispatching events on
 // Wayland protocol objects.
 type DispatchFunc func(Object, Message) error
@@ -79,29 +77,9 @@ const (
 	flagInert objflags = (1 << 31) // Inert object flag
 )
 
-// Assert that [*objdata] and [Object] have equal memory layout (size and
-// alignment are equal.) These checks are in place to ensure [IsNull] is safe.
-var (
-	_ [unsafe.Alignof((*objdata)(nil))]struct{} = [unsafe.Alignof(Object{})]struct{}{}
-	_ [unsafe.Sizeof((*objdata)(nil))]struct{}  = [unsafe.Sizeof(Object{})]struct{}{}
-)
-
 // IsNull returns whether or not the given Wayland protocol object is null.
 func IsNull[T ~struct{ *objdata }](obj T) bool {
-	// This is cursed, but it needs to be done since Go does not allow access to
-	// the objdata field of obj. This is safe as far as I can tell, since:
-	//
-	//   1. It is not possible for users to construct a type which will pass the
-	//      type constraint check but which has a layout different from Object.
-	//   2. Object (which is the only type that should be able to satisfy the
-	//      type constraint) is equal in layout to *objdata.
-	//
-	// It would be possible to instead have cmd/scanner generate an IsNull
-	// method for every interface, but I don't like the amount of duplication
-	// that entails. SetListener at least provides a benefit (interface type
-	// checking.)
-	data := *(**objdata)(unsafe.Pointer(&obj))
-	return data == nil
+	return obj == T{}
 }
 
 // newIdmap creates a new empty idmap.

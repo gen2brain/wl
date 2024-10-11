@@ -99,11 +99,6 @@ func (o *Registry) SetListener(listener RegistryListener, data any) {
 }
 
 func dispatchRegistryGlobal(O Object, M Message) error {
-	F := O.GetListener().(RegistryListener).Global
-	if F == nil {
-		return fmt.Errorf("Registry.Global has nil callback")
-	}
-
 	name, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -117,27 +112,44 @@ func dispatchRegistryGlobal(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "global", name, iface, version)
+	L, K := O.GetListener().(RegistryListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "global", name, iface, version)
+		return nil
 	}
+
+	F := L.Global
+	if F == nil {
+		return fmt.Errorf("Registry.Global has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "global", name, iface, version)
+	}
+
 	R := F(O.GetData(), Registry(O), name, iface, version)
 	return R
 }
 
 func dispatchRegistryGlobalRemove(O Object, M Message) error {
-	F := O.GetListener().(RegistryListener).GlobalRemove
-	if F == nil {
-		return fmt.Errorf("Registry.GlobalRemove has nil callback")
-	}
-
 	name, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "global_remove", name)
+	L, K := O.GetListener().(RegistryListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "global_remove", name)
+		return nil
 	}
+
+	F := L.GlobalRemove
+	if F == nil {
+		return fmt.Errorf("Registry.GlobalRemove has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "global_remove", name)
+	}
+
 	R := F(O.GetData(), Registry(O), name)
 	return R
 }
@@ -199,19 +211,25 @@ func (o *Callback) SetListener(listener CallbackListener, data any) {
 }
 
 func dispatchCallbackDone(O Object, M Message) error {
-	F := O.GetListener().(CallbackListener).Done
-	if F == nil {
-		return fmt.Errorf("Callback.Done has nil callback")
-	}
-
 	callbackData, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "done", callbackData)
+	L, K := O.GetListener().(CallbackListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "done", callbackData)
+		return nil
 	}
+
+	F := L.Done
+	if F == nil {
+		return fmt.Errorf("Callback.Done has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "done", callbackData)
+	}
+
 	R := F(O.GetData(), Callback(O), callbackData)
 	O.Destroy()
 
@@ -582,19 +600,25 @@ func (v ShmFormat) String() string {
 }
 
 func dispatchShmFormat(O Object, M Message) error {
-	F := O.GetListener().(ShmListener).Format
-	if F == nil {
-		return fmt.Errorf("Shm.Format has nil callback")
-	}
-
 	format, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "format", uint32(format))
+	L, K := O.GetListener().(ShmListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "format", uint32(format))
+		return nil
 	}
+
+	F := L.Format
+	if F == nil {
+		return fmt.Errorf("Shm.Format has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "format", uint32(format))
+	}
+
 	R := F(O.GetData(), Shm(O), ShmFormat(format))
 	return R
 }
@@ -694,9 +718,19 @@ func (o *Buffer) SetListener(listener BufferListener, data any) {
 }
 
 func dispatchBufferRelease(O Object, M Message) error {
-	F := O.GetListener().(BufferListener).Release
+
+	L, K := O.GetListener().(BufferListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "release")
+		return nil
+	}
+
+	F := L.Release
 	if F == nil {
 		return fmt.Errorf("Buffer.Release has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "release")
 	}
 
 	R := F(O.GetData(), Buffer(O))
@@ -828,55 +862,73 @@ func (v DataOfferError) String() string {
 }
 
 func dispatchDataOfferOffer(O Object, M Message) error {
-	F := O.GetListener().(DataOfferListener).Offer
-	if F == nil {
-		return fmt.Errorf("DataOffer.Offer has nil callback")
-	}
-
 	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "offer", mimeType)
+	L, K := O.GetListener().(DataOfferListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "offer", mimeType)
+		return nil
 	}
+
+	F := L.Offer
+	if F == nil {
+		return fmt.Errorf("DataOffer.Offer has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "offer", mimeType)
+	}
+
 	R := F(O.GetData(), DataOffer(O), mimeType)
 	return R
 }
 
 func dispatchDataOfferSourceActions(O Object, M Message) error {
-	F := O.GetListener().(DataOfferListener).SourceActions
-	if F == nil {
-		return fmt.Errorf("DataOffer.SourceActions has nil callback")
-	}
-
 	sourceActions, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "source_actions", uint32(sourceActions))
+	L, K := O.GetListener().(DataOfferListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "source_actions", uint32(sourceActions))
+		return nil
 	}
+
+	F := L.SourceActions
+	if F == nil {
+		return fmt.Errorf("DataOffer.SourceActions has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "source_actions", uint32(sourceActions))
+	}
+
 	R := F(O.GetData(), DataOffer(O), DataDeviceManagerDndAction(sourceActions))
 	return R
 }
 
 func dispatchDataOfferAction(O Object, M Message) error {
-	F := O.GetListener().(DataOfferListener).Action
-	if F == nil {
-		return fmt.Errorf("DataOffer.Action has nil callback")
-	}
-
 	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
+	L, K := O.GetListener().(DataOfferListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "action", uint32(dndAction))
+		return nil
 	}
+
+	F := L.Action
+	if F == nil {
+		return fmt.Errorf("DataOffer.Action has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "action", uint32(dndAction))
+	}
+
 	R := F(O.GetData(), DataOffer(O), DataDeviceManagerDndAction(dndAction))
 	return R
 }
@@ -1169,46 +1221,68 @@ func (v DataSourceError) String() string {
 }
 
 func dispatchDataSourceTarget(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).Target
-	if F == nil {
-		return fmt.Errorf("DataSource.Target has nil callback")
-	}
-
 	mimeType, err := M.ReadString(true)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "target", mimeType)
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "target", mimeType)
+		return nil
 	}
+
+	F := L.Target
+	if F == nil {
+		return fmt.Errorf("DataSource.Target has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "target", mimeType)
+	}
+
 	R := F(O.GetData(), DataSource(O), mimeType)
 	return R
 }
 
 func dispatchDataSourceSend(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).Send
-	if F == nil {
-		return fmt.Errorf("DataSource.Send has nil callback")
-	}
-
 	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 	fd := M.ReadFd()
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "send", mimeType, fd)
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "send", mimeType, fd)
+		return nil
 	}
+
+	F := L.Send
+	if F == nil {
+		return fmt.Errorf("DataSource.Send has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "send", mimeType, fd)
+	}
+
 	R := F(O.GetData(), DataSource(O), mimeType, fd)
 	return R
 }
 
 func dispatchDataSourceCancelled(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).Cancelled
+
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "cancelled")
+		return nil
+	}
+
+	F := L.Cancelled
 	if F == nil {
 		return fmt.Errorf("DataSource.Cancelled has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "cancelled")
 	}
 
 	R := F(O.GetData(), DataSource(O))
@@ -1216,9 +1290,19 @@ func dispatchDataSourceCancelled(O Object, M Message) error {
 }
 
 func dispatchDataSourceDndDropPerformed(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).DndDropPerformed
+
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "dnd_drop_performed")
+		return nil
+	}
+
+	F := L.DndDropPerformed
 	if F == nil {
 		return fmt.Errorf("DataSource.DndDropPerformed has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "dnd_drop_performed")
 	}
 
 	R := F(O.GetData(), DataSource(O))
@@ -1226,9 +1310,19 @@ func dispatchDataSourceDndDropPerformed(O Object, M Message) error {
 }
 
 func dispatchDataSourceDndFinished(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).DndFinished
+
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "dnd_finished")
+		return nil
+	}
+
+	F := L.DndFinished
 	if F == nil {
 		return fmt.Errorf("DataSource.DndFinished has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "dnd_finished")
 	}
 
 	R := F(O.GetData(), DataSource(O))
@@ -1236,19 +1330,25 @@ func dispatchDataSourceDndFinished(O Object, M Message) error {
 }
 
 func dispatchDataSourceAction(O Object, M Message) error {
-	F := O.GetListener().(DataSourceListener).Action
-	if F == nil {
-		return fmt.Errorf("DataSource.Action has nil callback")
-	}
-
 	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
+	L, K := O.GetListener().(DataSourceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "action", uint32(dndAction))
+		return nil
 	}
+
+	F := L.Action
+	if F == nil {
+		return fmt.Errorf("DataSource.Action has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "action", uint32(dndAction))
+	}
+
 	R := F(O.GetData(), DataSource(O), DataDeviceManagerDndAction(dndAction))
 	return R
 }
@@ -1430,29 +1530,30 @@ func (v DataDeviceError) String() string {
 }
 
 func dispatchDataDeviceDataOffer(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).DataOffer
-	if F == nil {
-		return fmt.Errorf("DataDevice.DataOffer has nil callback")
-	}
-
 	id, err := M.ReadNewId(O, &DataOfferInterface)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "data_offer", NewId(id))
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "data_offer", NewId(id))
+		return nil
 	}
+
+	F := L.DataOffer
+	if F == nil {
+		return fmt.Errorf("DataDevice.DataOffer has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "data_offer", NewId(id))
+	}
+
 	R := F(O.GetData(), DataDevice(O), DataOffer(id))
 	return R
 }
 
 func dispatchDataDeviceEnter(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).Enter
-	if F == nil {
-		return fmt.Errorf("DataDevice.Enter has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1474,17 +1575,38 @@ func dispatchDataDeviceEnter(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), x, y, Object(id))
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "enter", serial, Object(surface), x, y, Object(id))
+		return nil
 	}
+
+	F := L.Enter
+	if F == nil {
+		return fmt.Errorf("DataDevice.Enter has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "enter", serial, Object(surface), x, y, Object(id))
+	}
+
 	R := F(O.GetData(), DataDevice(O), serial, Surface(surface), x, y, DataOffer(id))
 	return R
 }
 
 func dispatchDataDeviceLeave(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).Leave
+
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "leave")
+		return nil
+	}
+
+	F := L.Leave
 	if F == nil {
 		return fmt.Errorf("DataDevice.Leave has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "leave")
 	}
 
 	R := F(O.GetData(), DataDevice(O))
@@ -1492,11 +1614,6 @@ func dispatchDataDeviceLeave(O Object, M Message) error {
 }
 
 func dispatchDataDeviceMotion(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).Motion
-	if F == nil {
-		return fmt.Errorf("DataDevice.Motion has nil callback")
-	}
-
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1510,17 +1627,38 @@ func dispatchDataDeviceMotion(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "motion", time, x, y)
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "motion", time, x, y)
+		return nil
 	}
+
+	F := L.Motion
+	if F == nil {
+		return fmt.Errorf("DataDevice.Motion has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "motion", time, x, y)
+	}
+
 	R := F(O.GetData(), DataDevice(O), time, x, y)
 	return R
 }
 
 func dispatchDataDeviceDrop(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).Drop
+
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "drop")
+		return nil
+	}
+
+	F := L.Drop
 	if F == nil {
 		return fmt.Errorf("DataDevice.Drop has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "drop")
 	}
 
 	R := F(O.GetData(), DataDevice(O))
@@ -1528,19 +1666,25 @@ func dispatchDataDeviceDrop(O Object, M Message) error {
 }
 
 func dispatchDataDeviceSelection(O Object, M Message) error {
-	F := O.GetListener().(DataDeviceListener).Selection
-	if F == nil {
-		return fmt.Errorf("DataDevice.Selection has nil callback")
-	}
-
 	id, err := M.ReadObject(O.GetDisplay(), true)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "selection", Object(id))
+	L, K := O.GetListener().(DataDeviceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "selection", Object(id))
+		return nil
 	}
+
+	F := L.Selection
+	if F == nil {
+		return fmt.Errorf("DataDevice.Selection has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "selection", Object(id))
+	}
+
 	R := F(O.GetData(), DataDevice(O), DataOffer(id))
 	return R
 }
@@ -1932,29 +2076,30 @@ func (v ShellSurfaceFullscreenMethod) String() string {
 }
 
 func dispatchShellSurfacePing(O Object, M Message) error {
-	F := O.GetListener().(ShellSurfaceListener).Ping
-	if F == nil {
-		return fmt.Errorf("ShellSurface.Ping has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "ping", serial)
+	L, K := O.GetListener().(ShellSurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "ping", serial)
+		return nil
 	}
+
+	F := L.Ping
+	if F == nil {
+		return fmt.Errorf("ShellSurface.Ping has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "ping", serial)
+	}
+
 	R := F(O.GetData(), ShellSurface(O), serial)
 	return R
 }
 
 func dispatchShellSurfaceConfigure(O Object, M Message) error {
-	F := O.GetListener().(ShellSurfaceListener).Configure
-	if F == nil {
-		return fmt.Errorf("ShellSurface.Configure has nil callback")
-	}
-
 	edges, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1968,17 +2113,38 @@ func dispatchShellSurfaceConfigure(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "configure", uint32(edges), width, height)
+	L, K := O.GetListener().(ShellSurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "configure", uint32(edges), width, height)
+		return nil
 	}
+
+	F := L.Configure
+	if F == nil {
+		return fmt.Errorf("ShellSurface.Configure has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "configure", uint32(edges), width, height)
+	}
+
 	R := F(O.GetData(), ShellSurface(O), ShellSurfaceResize(edges), width, height)
 	return R
 }
 
 func dispatchShellSurfacePopupDone(O Object, M Message) error {
-	F := O.GetListener().(ShellSurfaceListener).PopupDone
+
+	L, K := O.GetListener().(ShellSurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "popup_done")
+		return nil
+	}
+
+	F := L.PopupDone
 	if F == nil {
 		return fmt.Errorf("ShellSurface.PopupDone has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "popup_done")
 	}
 
 	R := F(O.GetData(), ShellSurface(O))
@@ -2387,73 +2553,97 @@ func (v SurfaceError) String() string {
 }
 
 func dispatchSurfaceEnter(O Object, M Message) error {
-	F := O.GetListener().(SurfaceListener).Enter
-	if F == nil {
-		return fmt.Errorf("Surface.Enter has nil callback")
-	}
-
 	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "enter", Object(output))
+	L, K := O.GetListener().(SurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "enter", Object(output))
+		return nil
 	}
+
+	F := L.Enter
+	if F == nil {
+		return fmt.Errorf("Surface.Enter has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "enter", Object(output))
+	}
+
 	R := F(O.GetData(), Surface(O), Output(output))
 	return R
 }
 
 func dispatchSurfaceLeave(O Object, M Message) error {
-	F := O.GetListener().(SurfaceListener).Leave
-	if F == nil {
-		return fmt.Errorf("Surface.Leave has nil callback")
-	}
-
 	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "leave", Object(output))
+	L, K := O.GetListener().(SurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "leave", Object(output))
+		return nil
 	}
+
+	F := L.Leave
+	if F == nil {
+		return fmt.Errorf("Surface.Leave has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "leave", Object(output))
+	}
+
 	R := F(O.GetData(), Surface(O), Output(output))
 	return R
 }
 
 func dispatchSurfacePreferredBufferScale(O Object, M Message) error {
-	F := O.GetListener().(SurfaceListener).PreferredBufferScale
-	if F == nil {
-		return fmt.Errorf("Surface.PreferredBufferScale has nil callback")
-	}
-
 	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "preferred_buffer_scale", factor)
+	L, K := O.GetListener().(SurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "preferred_buffer_scale", factor)
+		return nil
 	}
+
+	F := L.PreferredBufferScale
+	if F == nil {
+		return fmt.Errorf("Surface.PreferredBufferScale has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "preferred_buffer_scale", factor)
+	}
+
 	R := F(O.GetData(), Surface(O), factor)
 	return R
 }
 
 func dispatchSurfacePreferredBufferTransform(O Object, M Message) error {
-	F := O.GetListener().(SurfaceListener).PreferredBufferTransform
-	if F == nil {
-		return fmt.Errorf("Surface.PreferredBufferTransform has nil callback")
-	}
-
 	transform, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "preferred_buffer_transform", uint32(transform))
+	L, K := O.GetListener().(SurfaceListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "preferred_buffer_transform", uint32(transform))
+		return nil
 	}
+
+	F := L.PreferredBufferTransform
+	if F == nil {
+		return fmt.Errorf("Surface.PreferredBufferTransform has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "preferred_buffer_transform", uint32(transform))
+	}
+
 	R := F(O.GetData(), Surface(O), OutputTransform(transform))
 	return R
 }
@@ -3018,37 +3208,49 @@ func (v SeatError) String() string {
 }
 
 func dispatchSeatCapabilities(O Object, M Message) error {
-	F := O.GetListener().(SeatListener).Capabilities
-	if F == nil {
-		return fmt.Errorf("Seat.Capabilities has nil callback")
-	}
-
 	capabilities, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "capabilities", uint32(capabilities))
+	L, K := O.GetListener().(SeatListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "capabilities", uint32(capabilities))
+		return nil
 	}
+
+	F := L.Capabilities
+	if F == nil {
+		return fmt.Errorf("Seat.Capabilities has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "capabilities", uint32(capabilities))
+	}
+
 	R := F(O.GetData(), Seat(O), SeatCapability(capabilities))
 	return R
 }
 
 func dispatchSeatName(O Object, M Message) error {
-	F := O.GetListener().(SeatListener).Name
-	if F == nil {
-		return fmt.Errorf("Seat.Name has nil callback")
-	}
-
 	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "name", name)
+	L, K := O.GetListener().(SeatListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "name", name)
+		return nil
 	}
+
+	F := L.Name
+	if F == nil {
+		return fmt.Errorf("Seat.Name has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "name", name)
+	}
+
 	R := F(O.GetData(), Seat(O), name)
 	return R
 }
@@ -3543,11 +3745,6 @@ func (v PointerAxisRelativeDirection) String() string {
 }
 
 func dispatchPointerEnter(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Enter
-	if F == nil {
-		return fmt.Errorf("Pointer.Enter has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3565,19 +3762,25 @@ func dispatchPointerEnter(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), surfaceX, surfaceY)
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "enter", serial, Object(surface), surfaceX, surfaceY)
+		return nil
 	}
+
+	F := L.Enter
+	if F == nil {
+		return fmt.Errorf("Pointer.Enter has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "enter", serial, Object(surface), surfaceX, surfaceY)
+	}
+
 	R := F(O.GetData(), Pointer(O), serial, Surface(surface), surfaceX, surfaceY)
 	return R
 }
 
 func dispatchPointerLeave(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Leave
-	if F == nil {
-		return fmt.Errorf("Pointer.Leave has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3587,19 +3790,25 @@ func dispatchPointerLeave(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "leave", serial, Object(surface))
+		return nil
 	}
+
+	F := L.Leave
+	if F == nil {
+		return fmt.Errorf("Pointer.Leave has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "leave", serial, Object(surface))
+	}
+
 	R := F(O.GetData(), Pointer(O), serial, Surface(surface))
 	return R
 }
 
 func dispatchPointerMotion(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Motion
-	if F == nil {
-		return fmt.Errorf("Pointer.Motion has nil callback")
-	}
-
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3613,19 +3822,25 @@ func dispatchPointerMotion(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "motion", time, surfaceX, surfaceY)
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "motion", time, surfaceX, surfaceY)
+		return nil
 	}
+
+	F := L.Motion
+	if F == nil {
+		return fmt.Errorf("Pointer.Motion has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "motion", time, surfaceX, surfaceY)
+	}
+
 	R := F(O.GetData(), Pointer(O), time, surfaceX, surfaceY)
 	return R
 }
 
 func dispatchPointerButton(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Button
-	if F == nil {
-		return fmt.Errorf("Pointer.Button has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3643,19 +3858,25 @@ func dispatchPointerButton(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "button", serial, time, button, uint32(state))
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "button", serial, time, button, uint32(state))
+		return nil
 	}
+
+	F := L.Button
+	if F == nil {
+		return fmt.Errorf("Pointer.Button has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "button", serial, time, button, uint32(state))
+	}
+
 	R := F(O.GetData(), Pointer(O), serial, time, button, PointerButtonState(state))
 	return R
 }
 
 func dispatchPointerAxis(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Axis
-	if F == nil {
-		return fmt.Errorf("Pointer.Axis has nil callback")
-	}
-
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3669,17 +3890,38 @@ func dispatchPointerAxis(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis", time, uint32(axis), value)
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis", time, uint32(axis), value)
+		return nil
 	}
+
+	F := L.Axis
+	if F == nil {
+		return fmt.Errorf("Pointer.Axis has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis", time, uint32(axis), value)
+	}
+
 	R := F(O.GetData(), Pointer(O), time, PointerAxis(axis), value)
 	return R
 }
 
 func dispatchPointerFrame(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).Frame
+
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "frame")
+		return nil
+	}
+
+	F := L.Frame
 	if F == nil {
 		return fmt.Errorf("Pointer.Frame has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "frame")
 	}
 
 	R := F(O.GetData(), Pointer(O))
@@ -3687,29 +3929,30 @@ func dispatchPointerFrame(O Object, M Message) error {
 }
 
 func dispatchPointerAxisSource(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).AxisSource
-	if F == nil {
-		return fmt.Errorf("Pointer.AxisSource has nil callback")
-	}
-
 	axisSource, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis_source", uint32(axisSource))
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis_source", uint32(axisSource))
+		return nil
 	}
+
+	F := L.AxisSource
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisSource has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis_source", uint32(axisSource))
+	}
+
 	R := F(O.GetData(), Pointer(O), PointerAxisSource(axisSource))
 	return R
 }
 
 func dispatchPointerAxisStop(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).AxisStop
-	if F == nil {
-		return fmt.Errorf("Pointer.AxisStop has nil callback")
-	}
-
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3719,19 +3962,25 @@ func dispatchPointerAxisStop(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis_stop", time, uint32(axis))
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis_stop", time, uint32(axis))
+		return nil
 	}
+
+	F := L.AxisStop
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisStop has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis_stop", time, uint32(axis))
+	}
+
 	R := F(O.GetData(), Pointer(O), time, PointerAxis(axis))
 	return R
 }
 
 func dispatchPointerAxisDiscrete(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).AxisDiscrete
-	if F == nil {
-		return fmt.Errorf("Pointer.AxisDiscrete has nil callback")
-	}
-
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3741,19 +3990,25 @@ func dispatchPointerAxisDiscrete(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis_discrete", uint32(axis), discrete)
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis_discrete", uint32(axis), discrete)
+		return nil
 	}
+
+	F := L.AxisDiscrete
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisDiscrete has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis_discrete", uint32(axis), discrete)
+	}
+
 	R := F(O.GetData(), Pointer(O), PointerAxis(axis), discrete)
 	return R
 }
 
 func dispatchPointerAxisValue120(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).AxisValue120
-	if F == nil {
-		return fmt.Errorf("Pointer.AxisValue120 has nil callback")
-	}
-
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3763,19 +4018,25 @@ func dispatchPointerAxisValue120(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis_value120", uint32(axis), value120)
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis_value120", uint32(axis), value120)
+		return nil
 	}
+
+	F := L.AxisValue120
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisValue120 has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis_value120", uint32(axis), value120)
+	}
+
 	R := F(O.GetData(), Pointer(O), PointerAxis(axis), value120)
 	return R
 }
 
 func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
-	F := O.GetListener().(PointerListener).AxisRelativeDirection
-	if F == nil {
-		return fmt.Errorf("Pointer.AxisRelativeDirection has nil callback")
-	}
-
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3785,9 +4046,20 @@ func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "axis_relative_direction", uint32(axis), uint32(direction))
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "axis_relative_direction", uint32(axis), uint32(direction))
+		return nil
 	}
+
+	F := L.AxisRelativeDirection
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisRelativeDirection has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "axis_relative_direction", uint32(axis), uint32(direction))
+	}
+
 	R := F(O.GetData(), Pointer(O), PointerAxis(axis), PointerAxisRelativeDirection(direction))
 	return R
 }
@@ -4033,11 +4305,6 @@ func (v KeyboardKeyState) String() string {
 }
 
 func dispatchKeyboardKeymap(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).Keymap
-	if F == nil {
-		return fmt.Errorf("Keyboard.Keymap has nil callback")
-	}
-
 	format, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4048,19 +4315,25 @@ func dispatchKeyboardKeymap(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "keymap", uint32(format), fd, size)
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "keymap", uint32(format), fd, size)
+		return nil
 	}
+
+	F := L.Keymap
+	if F == nil {
+		return fmt.Errorf("Keyboard.Keymap has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "keymap", uint32(format), fd, size)
+	}
+
 	R := F(O.GetData(), Keyboard(O), KeyboardKeymapFormat(format), fd, size)
 	return R
 }
 
 func dispatchKeyboardEnter(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).Enter
-	if F == nil {
-		return fmt.Errorf("Keyboard.Enter has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4074,19 +4347,25 @@ func dispatchKeyboardEnter(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), keys)
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "enter", serial, Object(surface), keys)
+		return nil
 	}
+
+	F := L.Enter
+	if F == nil {
+		return fmt.Errorf("Keyboard.Enter has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "enter", serial, Object(surface), keys)
+	}
+
 	R := F(O.GetData(), Keyboard(O), serial, Surface(surface), keys)
 	return R
 }
 
 func dispatchKeyboardLeave(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).Leave
-	if F == nil {
-		return fmt.Errorf("Keyboard.Leave has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4096,19 +4375,25 @@ func dispatchKeyboardLeave(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "leave", serial, Object(surface))
+		return nil
 	}
+
+	F := L.Leave
+	if F == nil {
+		return fmt.Errorf("Keyboard.Leave has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "leave", serial, Object(surface))
+	}
+
 	R := F(O.GetData(), Keyboard(O), serial, Surface(surface))
 	return R
 }
 
 func dispatchKeyboardKey(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).Key
-	if F == nil {
-		return fmt.Errorf("Keyboard.Key has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4126,19 +4411,25 @@ func dispatchKeyboardKey(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "key", serial, time, key, uint32(state))
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "key", serial, time, key, uint32(state))
+		return nil
 	}
+
+	F := L.Key
+	if F == nil {
+		return fmt.Errorf("Keyboard.Key has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "key", serial, time, key, uint32(state))
+	}
+
 	R := F(O.GetData(), Keyboard(O), serial, time, key, KeyboardKeyState(state))
 	return R
 }
 
 func dispatchKeyboardModifiers(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).Modifiers
-	if F == nil {
-		return fmt.Errorf("Keyboard.Modifiers has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4160,19 +4451,25 @@ func dispatchKeyboardModifiers(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
+		return nil
 	}
+
+	F := L.Modifiers
+	if F == nil {
+		return fmt.Errorf("Keyboard.Modifiers has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
+	}
+
 	R := F(O.GetData(), Keyboard(O), serial, modsDepressed, modsLatched, modsLocked, group)
 	return R
 }
 
 func dispatchKeyboardRepeatInfo(O Object, M Message) error {
-	F := O.GetListener().(KeyboardListener).RepeatInfo
-	if F == nil {
-		return fmt.Errorf("Keyboard.RepeatInfo has nil callback")
-	}
-
 	rate, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -4182,9 +4479,20 @@ func dispatchKeyboardRepeatInfo(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "repeat_info", rate, delay)
+	L, K := O.GetListener().(KeyboardListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "repeat_info", rate, delay)
+		return nil
 	}
+
+	F := L.RepeatInfo
+	if F == nil {
+		return fmt.Errorf("Keyboard.RepeatInfo has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "repeat_info", rate, delay)
+	}
+
 	R := F(O.GetData(), Keyboard(O), rate, delay)
 	return R
 }
@@ -4334,11 +4642,6 @@ func (o *Touch) SetListener(listener TouchListener, data any) {
 }
 
 func dispatchTouchDown(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Down
-	if F == nil {
-		return fmt.Errorf("Touch.Down has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4364,19 +4667,25 @@ func dispatchTouchDown(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "down", serial, time, Object(surface), id, x, y)
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "down", serial, time, Object(surface), id, x, y)
+		return nil
 	}
+
+	F := L.Down
+	if F == nil {
+		return fmt.Errorf("Touch.Down has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "down", serial, time, Object(surface), id, x, y)
+	}
+
 	R := F(O.GetData(), Touch(O), serial, time, Surface(surface), id, x, y)
 	return R
 }
 
 func dispatchTouchUp(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Up
-	if F == nil {
-		return fmt.Errorf("Touch.Up has nil callback")
-	}
-
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4390,19 +4699,25 @@ func dispatchTouchUp(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "up", serial, time, id)
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "up", serial, time, id)
+		return nil
 	}
+
+	F := L.Up
+	if F == nil {
+		return fmt.Errorf("Touch.Up has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "up", serial, time, id)
+	}
+
 	R := F(O.GetData(), Touch(O), serial, time, id)
 	return R
 }
 
 func dispatchTouchMotion(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Motion
-	if F == nil {
-		return fmt.Errorf("Touch.Motion has nil callback")
-	}
-
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4420,17 +4735,38 @@ func dispatchTouchMotion(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "motion", time, id, x, y)
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "motion", time, id, x, y)
+		return nil
 	}
+
+	F := L.Motion
+	if F == nil {
+		return fmt.Errorf("Touch.Motion has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "motion", time, id, x, y)
+	}
+
 	R := F(O.GetData(), Touch(O), time, id, x, y)
 	return R
 }
 
 func dispatchTouchFrame(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Frame
+
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "frame")
+		return nil
+	}
+
+	F := L.Frame
 	if F == nil {
 		return fmt.Errorf("Touch.Frame has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "frame")
 	}
 
 	R := F(O.GetData(), Touch(O))
@@ -4438,9 +4774,19 @@ func dispatchTouchFrame(O Object, M Message) error {
 }
 
 func dispatchTouchCancel(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Cancel
+
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "cancel")
+		return nil
+	}
+
+	F := L.Cancel
 	if F == nil {
 		return fmt.Errorf("Touch.Cancel has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "cancel")
 	}
 
 	R := F(O.GetData(), Touch(O))
@@ -4448,11 +4794,6 @@ func dispatchTouchCancel(O Object, M Message) error {
 }
 
 func dispatchTouchShape(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Shape
-	if F == nil {
-		return fmt.Errorf("Touch.Shape has nil callback")
-	}
-
 	id, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -4466,19 +4807,25 @@ func dispatchTouchShape(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "shape", id, major, minor)
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "shape", id, major, minor)
+		return nil
 	}
+
+	F := L.Shape
+	if F == nil {
+		return fmt.Errorf("Touch.Shape has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "shape", id, major, minor)
+	}
+
 	R := F(O.GetData(), Touch(O), id, major, minor)
 	return R
 }
 
 func dispatchTouchOrientation(O Object, M Message) error {
-	F := O.GetListener().(TouchListener).Orientation
-	if F == nil {
-		return fmt.Errorf("Touch.Orientation has nil callback")
-	}
-
 	id, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -4488,9 +4835,20 @@ func dispatchTouchOrientation(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "orientation", id, orientation)
+	L, K := O.GetListener().(TouchListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "orientation", id, orientation)
+		return nil
 	}
+
+	F := L.Orientation
+	if F == nil {
+		return fmt.Errorf("Touch.Orientation has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "orientation", id, orientation)
+	}
+
 	R := F(O.GetData(), Touch(O), id, orientation)
 	return R
 }
@@ -4757,11 +5115,6 @@ func (v OutputMode) String() string {
 }
 
 func dispatchOutputGeometry(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Geometry
-	if F == nil {
-		return fmt.Errorf("Output.Geometry has nil callback")
-	}
-
 	x, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -4795,19 +5148,25 @@ func dispatchOutputGeometry(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
+		return nil
 	}
+
+	F := L.Geometry
+	if F == nil {
+		return fmt.Errorf("Output.Geometry has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
+	}
+
 	R := F(O.GetData(), Output(O), x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
 	return R
 }
 
 func dispatchOutputMode(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Mode
-	if F == nil {
-		return fmt.Errorf("Output.Mode has nil callback")
-	}
-
 	flags, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4825,17 +5184,38 @@ func dispatchOutputMode(O Object, M Message) error {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "mode", uint32(flags), width, height, refresh)
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "mode", uint32(flags), width, height, refresh)
+		return nil
 	}
+
+	F := L.Mode
+	if F == nil {
+		return fmt.Errorf("Output.Mode has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "mode", uint32(flags), width, height, refresh)
+	}
+
 	R := F(O.GetData(), Output(O), OutputMode(flags), width, height, refresh)
 	return R
 }
 
 func dispatchOutputDone(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Done
+
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "done")
+		return nil
+	}
+
+	F := L.Done
 	if F == nil {
 		return fmt.Errorf("Output.Done has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "done")
 	}
 
 	R := F(O.GetData(), Output(O))
@@ -4843,55 +5223,73 @@ func dispatchOutputDone(O Object, M Message) error {
 }
 
 func dispatchOutputScale(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Scale
-	if F == nil {
-		return fmt.Errorf("Output.Scale has nil callback")
-	}
-
 	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "scale", factor)
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "scale", factor)
+		return nil
 	}
+
+	F := L.Scale
+	if F == nil {
+		return fmt.Errorf("Output.Scale has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "scale", factor)
+	}
+
 	R := F(O.GetData(), Output(O), factor)
 	return R
 }
 
 func dispatchOutputName(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Name
-	if F == nil {
-		return fmt.Errorf("Output.Name has nil callback")
-	}
-
 	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "name", name)
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "name", name)
+		return nil
 	}
+
+	F := L.Name
+	if F == nil {
+		return fmt.Errorf("Output.Name has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "name", name)
+	}
+
 	R := F(O.GetData(), Output(O), name)
 	return R
 }
 
 func dispatchOutputDescription(O Object, M Message) error {
-	F := O.GetListener().(OutputListener).Description
-	if F == nil {
-		return fmt.Errorf("Output.Description has nil callback")
-	}
-
 	description, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 
-	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "description", description)
+	L, K := O.GetListener().(OutputListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "description", description)
+		return nil
 	}
+
+	F := L.Description
+	if F == nil {
+		return fmt.Errorf("Output.Description has nil callback")
+	}
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), false, "description", description)
+	}
+
 	R := F(O.GetData(), Output(O), description)
 	return R
 }

@@ -339,12 +339,13 @@ func (d *Display) dispatch() (int, error) {
 			// full messages to read at this time.
 			return n, nil
 		}
-		if objdata.flags.IsInert() || objdata.listener == nil {
-			// If WAYLAND_DEBUG was set, log the event to stderr.
-			if d.debug {
-				d.debugInertEvent(objdata, op, data, fds)
-			}
 
+		inert := objdata.flags.IsInert()
+		if inert && d.debug {
+			// If WAYLAND_DEBUG was set, log the event to stderr.
+			d.debugInertEvent(objdata, op, data, fds)
+		}
+		if inert || objdata.listener == nil {
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}

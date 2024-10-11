@@ -51,7 +51,16 @@ import "fmt"
 // the object.
 type Registry Object
 
+type RegistryListenerBase struct{ _ struct{} }
+
+func (*RegistryListenerBase) private_Registry()                                {}
+func (*RegistryListenerBase) Global(name uint32, iface string, version uint32) {}
+func (*RegistryListenerBase) GlobalRemove(name uint32)                         {}
+
 type RegistryListener interface {
+	// Private. Enforces embedding of RegistryListenerBase for backwards compatibility.
+	private_Registry()
+
 	// # Announce global object
 	//
 	// Notify the client of global objects.
@@ -144,7 +153,15 @@ func (S *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
 // factory interfaces, the wl_callback interface is frozen at version 1.
 type Callback Object
 
+type CallbackListenerBase struct{ _ struct{} }
+
+func (*CallbackListenerBase) private_Callback()        {}
+func (*CallbackListenerBase) Done(callbackData uint32) {}
+
 type CallbackListener interface {
+	// Private. Enforces embedding of CallbackListenerBase for backwards compatibility.
+	private_Callback()
+
 	// # Done event
 	//
 	// Notify the client when the related request is done.
@@ -318,7 +335,15 @@ func (S *ShmPool) Resize(size int32) {
 // that can be used for buffers.
 type Shm Object
 
+type ShmListenerBase struct{ _ struct{} }
+
+func (*ShmListenerBase) private_Shm()            {}
+func (*ShmListenerBase) Format(format ShmFormat) {}
+
 type ShmListener interface {
+	// Private. Enforces embedding of ShmListenerBase for backwards compatibility.
+	private_Shm()
+
 	// # Pixel format description
 	//
 	// Informs the client about a valid pixel format that
@@ -580,7 +605,15 @@ func (S *Shm) Release() {
 // factory interfaces, the wl_buffer interface is frozen at version 1.
 type Buffer Object
 
+type BufferListenerBase struct{ _ struct{} }
+
+func (*BufferListenerBase) private_Buffer() {}
+func (*BufferListenerBase) Release()        {}
+
 type BufferListener interface {
+	// Private. Enforces embedding of BufferListenerBase for backwards compatibility.
+	private_Buffer()
+
 	// # Compositor releases buffer
 	//
 	// Sent when this wl_buffer is no longer used by the compositor.
@@ -641,7 +674,17 @@ func (S *Buffer) Destroy() {
 // data directly from the source client.
 type DataOffer Object
 
+type DataOfferListenerBase struct{ _ struct{} }
+
+func (*DataOfferListenerBase) private_DataOffer()                                     {}
+func (*DataOfferListenerBase) Offer(mimeType string)                                  {}
+func (*DataOfferListenerBase) SourceActions(sourceActions DataDeviceManagerDndAction) {}
+func (*DataOfferListenerBase) Action(dndAction DataDeviceManagerDndAction)            {}
+
 type DataOfferListener interface {
+	// Private. Enforces embedding of DataOfferListenerBase for backwards compatibility.
+	private_DataOffer()
+
 	// # Advertise offered mime type
 	//
 	// Sent immediately after creating the wl_data_offer object.  One
@@ -896,7 +939,20 @@ func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredA
 // to requests to transfer the data.
 type DataSource Object
 
+type DataSourceListenerBase struct{ _ struct{} }
+
+func (*DataSourceListenerBase) private_DataSource()                         {}
+func (*DataSourceListenerBase) Target(mimeType string)                      {}
+func (*DataSourceListenerBase) Send(mimeType string, fd int)                {}
+func (*DataSourceListenerBase) Cancelled()                                  {}
+func (*DataSourceListenerBase) DndDropPerformed()                           {}
+func (*DataSourceListenerBase) DndFinished()                                {}
+func (*DataSourceListenerBase) Action(dndAction DataDeviceManagerDndAction) {}
+
 type DataSourceListener interface {
+	// Private. Enforces embedding of DataSourceListenerBase for backwards compatibility.
+	private_DataSource()
+
 	// # A target accepts an offered mime type
 	//
 	// Sent when a target accepts pointer_focus or motion events.  If
@@ -1124,7 +1180,21 @@ func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
 // mechanisms such as copy-and-paste and drag-and-drop.
 type DataDevice Object
 
+type DataDeviceListenerBase struct{ _ struct{} }
+
+func (*DataDeviceListenerBase) private_DataDevice()    {}
+func (*DataDeviceListenerBase) DataOffer(id DataOffer) {}
+func (*DataDeviceListenerBase) Enter(serial uint32, surface Surface, x float64, y float64, id DataOffer) {
+}
+func (*DataDeviceListenerBase) Leave()                                   {}
+func (*DataDeviceListenerBase) Motion(time uint32, x float64, y float64) {}
+func (*DataDeviceListenerBase) Drop()                                    {}
+func (*DataDeviceListenerBase) Selection(id DataOffer)                   {}
+
 type DataDeviceListener interface {
+	// Private. Enforces embedding of DataDeviceListenerBase for backwards compatibility.
+	private_DataDevice()
+
 	// # Introduce a new wl_data_offer
 	//
 	// The data_offer event introduces a new wl_data_offer object,
@@ -1540,7 +1610,17 @@ func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
 // the wl_surface object.
 type ShellSurface Object
 
+type ShellSurfaceListenerBase struct{ _ struct{} }
+
+func (*ShellSurfaceListenerBase) private_ShellSurface()                                         {}
+func (*ShellSurfaceListenerBase) Ping(serial uint32)                                            {}
+func (*ShellSurfaceListenerBase) Configure(edges ShellSurfaceResize, width int32, height int32) {}
+func (*ShellSurfaceListenerBase) PopupDone()                                                    {}
+
 type ShellSurfaceListener interface {
+	// Private. Enforces embedding of ShellSurfaceListenerBase for backwards compatibility.
+	private_ShellSurface()
+
 	// # Ping client
 	//
 	// Ping a client to check if it is receiving events and sending
@@ -1952,7 +2032,18 @@ func (S *ShellSurface) SetClass(class string) {
 // switching is not allowed).
 type Surface Object
 
+type SurfaceListenerBase struct{ _ struct{} }
+
+func (*SurfaceListenerBase) private_Surface()                                   {}
+func (*SurfaceListenerBase) Enter(output Output)                                {}
+func (*SurfaceListenerBase) Leave(output Output)                                {}
+func (*SurfaceListenerBase) PreferredBufferScale(factor int32)                  {}
+func (*SurfaceListenerBase) PreferredBufferTransform(transform OutputTransform) {}
+
 type SurfaceListener interface {
+	// Private. Enforces embedding of SurfaceListenerBase for backwards compatibility.
+	private_Surface()
+
 	// # Surface enters an output
 	//
 	// This is emitted whenever a surface's creation, movement, or resizing
@@ -2491,7 +2582,16 @@ func (S *Surface) Offset(x int32, y int32) {
 // maintains a keyboard focus and a pointer focus.
 type Seat Object
 
+type SeatListenerBase struct{ _ struct{} }
+
+func (*SeatListenerBase) private_Seat()                            {}
+func (*SeatListenerBase) Capabilities(capabilities SeatCapability) {}
+func (*SeatListenerBase) Name(name string)                         {}
+
 type SeatListener interface {
+	// Private. Enforces embedding of SeatListenerBase for backwards compatibility.
+	private_Seat()
+
 	// # Seat capabilities changed
 	//
 	// This is emitted whenever a seat gains or loses the pointer,
@@ -2694,7 +2794,28 @@ func (S *Seat) Release() {
 // and scrolling.
 type Pointer Object
 
+type PointerListenerBase struct{ _ struct{} }
+
+func (*PointerListenerBase) private_Pointer() {}
+func (*PointerListenerBase) Enter(serial uint32, surface Surface, surfaceX float64, surfaceY float64) {
+}
+func (*PointerListenerBase) Leave(serial uint32, surface Surface)                   {}
+func (*PointerListenerBase) Motion(time uint32, surfaceX float64, surfaceY float64) {}
+func (*PointerListenerBase) Button(serial uint32, time uint32, button uint32, state PointerButtonState) {
+}
+func (*PointerListenerBase) Axis(time uint32, axis PointerAxis, value float64) {}
+func (*PointerListenerBase) Frame()                                            {}
+func (*PointerListenerBase) AxisSource(axisSource PointerAxisSource)           {}
+func (*PointerListenerBase) AxisStop(time uint32, axis PointerAxis)            {}
+func (*PointerListenerBase) AxisDiscrete(axis PointerAxis, discrete int32)     {}
+func (*PointerListenerBase) AxisValue120(axis PointerAxis, value120 int32)     {}
+func (*PointerListenerBase) AxisRelativeDirection(axis PointerAxis, direction PointerAxisRelativeDirection) {
+}
+
 type PointerListener interface {
+	// Private. Enforces embedding of PointerListenerBase for backwards compatibility.
+	private_Pointer()
+
 	// # Enter event
 	//
 	// Notification that this seat's pointer is focused on a certain
@@ -3315,7 +3436,21 @@ func (S *Pointer) Release() {
 // are empty, the active modifiers and the active group are 0.
 type Keyboard Object
 
+type KeyboardListenerBase struct{ _ struct{} }
+
+func (*KeyboardListenerBase) private_Keyboard()                                                  {}
+func (*KeyboardListenerBase) Keymap(format KeyboardKeymapFormat, fd int, size uint32)            {}
+func (*KeyboardListenerBase) Enter(serial uint32, surface Surface, keys []byte)                  {}
+func (*KeyboardListenerBase) Leave(serial uint32, surface Surface)                               {}
+func (*KeyboardListenerBase) Key(serial uint32, time uint32, key uint32, state KeyboardKeyState) {}
+func (*KeyboardListenerBase) Modifiers(serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32) {
+}
+func (*KeyboardListenerBase) RepeatInfo(rate int32, delay int32) {}
+
 type KeyboardListener interface {
+	// Private. Enforces embedding of KeyboardListenerBase for backwards compatibility.
+	private_Keyboard()
+
 	// # Keyboard mapping
 	//
 	// This event provides a file descriptor to the client which can be
@@ -3591,7 +3726,22 @@ func (S *Keyboard) Release() {
 // contact point can be identified by the ID of the sequence.
 type Touch Object
 
+type TouchListenerBase struct{ _ struct{} }
+
+func (*TouchListenerBase) private_Touch() {}
+func (*TouchListenerBase) Down(serial uint32, time uint32, surface Surface, id int32, x float64, y float64) {
+}
+func (*TouchListenerBase) Up(serial uint32, time uint32, id int32)            {}
+func (*TouchListenerBase) Motion(time uint32, id int32, x float64, y float64) {}
+func (*TouchListenerBase) Frame()                                             {}
+func (*TouchListenerBase) Cancel()                                            {}
+func (*TouchListenerBase) Shape(id int32, major float64, minor float64)       {}
+func (*TouchListenerBase) Orientation(id int32, orientation float64)          {}
+
 type TouchListener interface {
+	// Private. Enforces embedding of TouchListenerBase for backwards compatibility.
+	private_Touch()
+
 	// # Touch down event and beginning of a touch sequence
 	//
 	// A new touch point has appeared on the surface. This touch point is
@@ -3833,7 +3983,21 @@ func (S *Touch) Release() {
 // as global during start up, or when a monitor is hotplugged.
 type Output Object
 
+type OutputListenerBase struct{ _ struct{} }
+
+func (*OutputListenerBase) private_Output() {}
+func (*OutputListenerBase) Geometry(x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform) {
+}
+func (*OutputListenerBase) Mode(flags OutputMode, width int32, height int32, refresh int32) {}
+func (*OutputListenerBase) Done()                                                           {}
+func (*OutputListenerBase) Scale(factor int32)                                              {}
+func (*OutputListenerBase) Name(name string)                                                {}
+func (*OutputListenerBase) Description(description string)                                  {}
+
 type OutputListener interface {
+	// Private. Enforces embedding of OutputListenerBase for backwards compatibility.
+	private_Output()
+
 	// # Properties of the output
 	//
 	// The geometry event describes geometric properties of the output.

@@ -17,13 +17,13 @@ import (
 // handles reading and dispatching events and writing requests.
 type Display struct {
 	conn   *net.UnixConn // Unix socket connection
+	closed bool          // Whether the Unix socket has been closed
 	rq, wq queue         // Socket read/write queues
 	rqData chan msg      // Data to be placed into the read queue
 
-	closed      bool          // Whether the Unix socket has been closed
-	done        chan struct{} // Signals that the reader goroutine has stopped
-	stopReading chan struct{} // Signals that the reader goroutine should stop
-	readErr     chan error    // Contains the error, if any, from the reader
+	done    chan struct{} // Signals that the reader goroutine has stopped
+	stop    chan struct{} // Signals that the reader goroutine should stop
+	readErr chan error    // Contains the error, if any, from the reader
 
 	id    idmap  // Map of all available Wayland objects
 	proxy Object // Client-side proxy for wl_display (object 1)
@@ -81,14 +81,14 @@ func NewDisplay(name string) (*Display, error) {
 
 	// Create and return the Display.
 	dpy := &Display{
-		conn:        unixConn,
-		rq:          newQueue(),
-		wq:          newQueue(),
-		rqData:      make(chan msg, readQueueSize),
-		done:        make(chan struct{}, 1),
-		stopReading: make(chan struct{}, 1),
-		readErr:     make(chan error, 1),
-		id:          newIdmap(),
+		conn:    unixConn,
+		rq:      newQueue(),
+		wq:      newQueue(),
+		rqData:  make(chan msg, readQueueSize),
+		done:    make(chan struct{}),
+		stop:    make(chan struct{}),
+		readErr: make(chan error, 1),
+		id:      newIdmap(),
 	}
 
 	proxyData := &objdata{
@@ -137,7 +137,8 @@ func (d *Display) Close() error {
 	if err := d.conn.SetReadDeadline(time.Now()); err != nil {
 		return fmt.Errorf("set read deadline: %w", err)
 	}
-	d.stopReading <- struct{}{}
+
+	close(d.stop)
 	<-d.done
 
 	return d.conn.Close()
@@ -337,9 +338,7 @@ func (d *Display) dispatch() (int, error) {
 // available data will be read from the socket and placed into the Display's
 // read queue for dispatching.
 func (d *Display) read() {
-	defer func() {
-		d.done <- struct{}{}
-	}()
+	defer close(d.done)
 
 	var (
 		// Stack-allocated buffers for reading from the Wayland connection
@@ -395,7 +394,7 @@ func (d *Display) read() {
 		// Display is closed, stop reading.
 		select {
 		case d.rqData <- msg{slices.Clone(buf[:n]), slices.Clone(fd)}:
-		case <-d.stopReading:
+		case <-d.stop:
 			return
 		}
 	}

@@ -59,7 +59,7 @@ type RegistryListener struct {
 	// The event notifies the client that a global object with
 	// the given name is now available, and it implements the
 	// given version of the given interface.
-	Global func(data any, name uint32, iface string, version uint32)
+	Global func(data any, self Registry, name uint32, iface string, version uint32)
 
 	// # Announce removal of global object
 	//
@@ -73,7 +73,7 @@ type RegistryListener struct {
 	// The object remains valid and requests to the object will be
 	// ignored until the client destroys it, to avoid races between
 	// the global going away and a client sending a request to it.
-	GlobalRemove func(data any, name uint32)
+	GlobalRemove func(data any, self Registry, name uint32)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -120,7 +120,7 @@ func dispatchRegistryGlobal(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "global", name, iface, version)
 	}
-	F(O.GetData(), name, iface, version)
+	F(O.GetData(), Registry(O), name, iface, version)
 	return nil
 }
 
@@ -138,7 +138,7 @@ func dispatchRegistryGlobalRemove(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "global_remove", name)
 	}
-	F(O.GetData(), name)
+	F(O.GetData(), Registry(O), name)
 	return nil
 }
 
@@ -173,7 +173,7 @@ type CallbackListener struct {
 	// # Done event
 	//
 	// Notify the client when the related request is done.
-	Done func(data any, callbackData uint32)
+	Done func(data any, self Callback, callbackData uint32)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -212,7 +212,7 @@ func dispatchCallbackDone(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "done", callbackData)
 	}
-	F(O.GetData(), callbackData)
+	F(O.GetData(), Callback(O), callbackData)
 	O.Destroy()
 
 	return nil
@@ -382,7 +382,7 @@ type ShmListener struct {
 	// Informs the client about a valid pixel format that
 	// can be used for buffers. Known formats include
 	// argb8888 and xrgb8888.
-	Format func(data any, format ShmFormat)
+	Format func(data any, self Shm, format ShmFormat)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -595,7 +595,7 @@ func dispatchShmFormat(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "format", uint32(format))
 	}
-	F(O.GetData(), ShmFormat(format))
+	F(O.GetData(), Shm(O), ShmFormat(format))
 	return nil
 }
 
@@ -673,7 +673,7 @@ type BufferListener struct {
 	// this is possible, when the compositor maintains a copy of the
 	// wl_surface contents, e.g. as a GL texture. This is an important
 	// optimization for GL(ES) compositors with wl_shm clients.
-	Release func(data any)
+	Release func(data any, self Buffer)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -699,7 +699,7 @@ func dispatchBufferRelease(O Object, M Message) error {
 		return fmt.Errorf("Buffer.Release has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), Buffer(O))
 	return nil
 }
 
@@ -736,7 +736,7 @@ type DataOfferListener struct {
 	//
 	// Sent immediately after creating the wl_data_offer object.  One
 	// event per offered mime type.
-	Offer func(data any, mimeType string)
+	Offer func(data any, self DataOffer, mimeType string)
 
 	// # Notify the source-side available actions
 	//
@@ -744,7 +744,7 @@ type DataOfferListener struct {
 	// will be sent immediately after creating the wl_data_offer object,
 	// or anytime the source side changes its offered actions through
 	// wl_data_source.set_actions.
-	SourceActions func(data any, sourceActions DataDeviceManagerDndAction)
+	SourceActions func(data any, self DataOffer, sourceActions DataDeviceManagerDndAction)
 
 	// # Notify the selected action
 	//
@@ -783,7 +783,7 @@ type DataOfferListener struct {
 	// user (e.g. popping up a menu with the available options). The
 	// final wl_data_offer.set_actions and wl_data_offer.accept requests
 	// must happen before the call to wl_data_offer.finish.
-	Action func(data any, dndAction DataDeviceManagerDndAction)
+	Action func(data any, self DataOffer, dndAction DataDeviceManagerDndAction)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -841,7 +841,7 @@ func dispatchDataOfferOffer(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "offer", mimeType)
 	}
-	F(O.GetData(), mimeType)
+	F(O.GetData(), DataOffer(O), mimeType)
 	return nil
 }
 
@@ -859,7 +859,7 @@ func dispatchDataOfferSourceActions(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "source_actions", uint32(sourceActions))
 	}
-	F(O.GetData(), DataDeviceManagerDndAction(sourceActions))
+	F(O.GetData(), DataOffer(O), DataDeviceManagerDndAction(sourceActions))
 	return nil
 }
 
@@ -877,7 +877,7 @@ func dispatchDataOfferAction(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
 	}
-	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
+	F(O.GetData(), DataOffer(O), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -1043,14 +1043,14 @@ type DataSourceListener struct {
 	// a target does not accept any of the offered types, type is NULL.
 	//
 	// Used for feedback during drag-and-drop.
-	Target func(data any, mimeType string)
+	Target func(data any, self DataSource, mimeType string)
 
 	// # Send the data
 	//
 	// Request for data from the client.  Send the data as the
 	// specified mime type over the passed file descriptor, then
 	// close it.
-	Send func(data any, mimeType string, fd int)
+	Send func(data any, self DataSource, mimeType string, fd int)
 
 	// # Selection was cancelled
 	//
@@ -1074,7 +1074,7 @@ type DataSourceListener struct {
 	// For objects of version 2 or older, wl_data_source.cancelled will
 	// only be emitted if the data source was replaced by another data
 	// source.
-	Cancelled func(data any)
+	Cancelled func(data any, self DataSource)
 
 	// # The drag-and-drop operation physically finished
 	//
@@ -1087,7 +1087,7 @@ type DataSourceListener struct {
 	//
 	// Note that the data_source may still be used in the future and should
 	// not be destroyed here.
-	DndDropPerformed func(data any)
+	DndDropPerformed func(data any, self DataSource)
 
 	// # The drag-and-drop operation concluded
 	//
@@ -1097,7 +1097,7 @@ type DataSourceListener struct {
 	//
 	// If the action used to perform the operation was "move", the
 	// source can now delete the transferred data.
-	DndFinished func(data any)
+	DndFinished func(data any, self DataSource)
 
 	// # Notify the selected action
 	//
@@ -1126,7 +1126,7 @@ type DataSourceListener struct {
 	//
 	// Clients can trigger cursor surface changes from this point, so
 	// they reflect the current action.
-	Action func(data any, dndAction DataDeviceManagerDndAction)
+	Action func(data any, self DataSource, dndAction DataDeviceManagerDndAction)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -1182,7 +1182,7 @@ func dispatchDataSourceTarget(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "target", mimeType)
 	}
-	F(O.GetData(), mimeType)
+	F(O.GetData(), DataSource(O), mimeType)
 	return nil
 }
 
@@ -1201,7 +1201,7 @@ func dispatchDataSourceSend(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "send", mimeType, fd)
 	}
-	F(O.GetData(), mimeType, fd)
+	F(O.GetData(), DataSource(O), mimeType, fd)
 	return nil
 }
 
@@ -1211,7 +1211,7 @@ func dispatchDataSourceCancelled(O Object, M Message) error {
 		return fmt.Errorf("DataSource.Cancelled has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), DataSource(O))
 	return nil
 }
 
@@ -1221,7 +1221,7 @@ func dispatchDataSourceDndDropPerformed(O Object, M Message) error {
 		return fmt.Errorf("DataSource.DndDropPerformed has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), DataSource(O))
 	return nil
 }
 
@@ -1231,7 +1231,7 @@ func dispatchDataSourceDndFinished(O Object, M Message) error {
 		return fmt.Errorf("DataSource.DndFinished has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), DataSource(O))
 	return nil
 }
 
@@ -1249,7 +1249,7 @@ func dispatchDataSourceAction(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
 	}
-	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
+	F(O.GetData(), DataSource(O), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -1331,7 +1331,7 @@ type DataDeviceListener struct {
 	// following the data_device.data_offer event, the new data_offer
 	// object will send out data_offer.offer events to describe the
 	// mime types it offers.
-	DataOffer func(data any, id DataOffer)
+	DataOffer func(data any, self DataDevice, id DataOffer)
 
 	// # Initiate drag-and-drop session
 	//
@@ -1339,14 +1339,14 @@ type DataDeviceListener struct {
 	// a surface owned by the client.  The position of the pointer at
 	// enter time is provided by the x and y arguments, in surface-local
 	// coordinates.
-	Enter func(data any, serial uint32, surface Surface, x float64, y float64, id DataOffer)
+	Enter func(data any, self DataDevice, serial uint32, surface Surface, x float64, y float64, id DataOffer)
 
 	// # End drag-and-drop session
 	//
 	// This event is sent when the drag-and-drop pointer leaves the
 	// surface and the session ends.  The client must destroy the
 	// wl_data_offer introduced at enter time at this point.
-	Leave func(data any)
+	Leave func(data any, self DataDevice)
 
 	// # Drag-and-drop session motion
 	//
@@ -1354,7 +1354,7 @@ type DataDeviceListener struct {
 	// the currently focused surface. The new position of the pointer
 	// is provided by the x and y arguments, in surface-local
 	// coordinates.
-	Motion func(data any, time uint32, x float64, y float64)
+	Motion func(data any, self DataDevice, time uint32, x float64, y float64)
 
 	// # End drag-and-drop session successfully
 	//
@@ -1371,7 +1371,7 @@ type DataDeviceListener struct {
 	// final. The drag-and-drop destination is expected to perform one last
 	// wl_data_offer.set_actions request, or wl_data_offer.destroy in order
 	// to cancel the operation.
-	Drop func(data any)
+	Drop func(data any, self DataDevice)
 
 	// # Advertise new selection
 	//
@@ -1387,7 +1387,7 @@ type DataDeviceListener struct {
 	// keyboard focus within the same client doesn't mean a new selection
 	// will be sent.  The client must destroy the previous selection
 	// data_offer, if any, upon receiving this event.
-	Selection func(data any, id DataOffer)
+	Selection func(data any, self DataDevice, id DataOffer)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -1443,7 +1443,7 @@ func dispatchDataDeviceDataOffer(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "data_offer", NewId(id))
 	}
-	F(O.GetData(), DataOffer(id))
+	F(O.GetData(), DataDevice(O), DataOffer(id))
 	return nil
 }
 
@@ -1477,7 +1477,7 @@ func dispatchDataDeviceEnter(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), x, y, Object(id))
 	}
-	F(O.GetData(), serial, Surface(surface), x, y, DataOffer(id))
+	F(O.GetData(), DataDevice(O), serial, Surface(surface), x, y, DataOffer(id))
 	return nil
 }
 
@@ -1487,7 +1487,7 @@ func dispatchDataDeviceLeave(O Object, M Message) error {
 		return fmt.Errorf("DataDevice.Leave has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), DataDevice(O))
 	return nil
 }
 
@@ -1513,7 +1513,7 @@ func dispatchDataDeviceMotion(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "motion", time, x, y)
 	}
-	F(O.GetData(), time, x, y)
+	F(O.GetData(), DataDevice(O), time, x, y)
 	return nil
 }
 
@@ -1523,7 +1523,7 @@ func dispatchDataDeviceDrop(O Object, M Message) error {
 		return fmt.Errorf("DataDevice.Drop has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), DataDevice(O))
 	return nil
 }
 
@@ -1541,7 +1541,7 @@ func dispatchDataDeviceSelection(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "selection", Object(id))
 	}
-	F(O.GetData(), DataOffer(id))
+	F(O.GetData(), DataDevice(O), DataOffer(id))
 	return nil
 }
 
@@ -1815,7 +1815,7 @@ type ShellSurfaceListener struct {
 	//
 	// Ping a client to check if it is receiving events and sending
 	// requests. A client is expected to reply with a pong request.
-	Ping func(data any, serial uint32)
+	Ping func(data any, self ShellSurface, serial uint32)
 
 	// # Suggest resize
 	//
@@ -1836,14 +1836,14 @@ type ShellSurfaceListener struct {
 	//
 	// The width and height arguments specify the size of the window
 	// in surface-local coordinates.
-	Configure func(data any, edges ShellSurfaceResize, width int32, height int32)
+	Configure func(data any, self ShellSurface, edges ShellSurfaceResize, width int32, height int32)
 
 	// # Popup interaction is done
 	//
 	// The popup_done event is sent out when a popup grab is broken,
 	// that is, when the user clicks a surface that doesn't belong
 	// to the client owning the popup surface.
-	PopupDone func(data any)
+	PopupDone func(data any, self ShellSurface)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -1945,7 +1945,7 @@ func dispatchShellSurfacePing(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "ping", serial)
 	}
-	F(O.GetData(), serial)
+	F(O.GetData(), ShellSurface(O), serial)
 	return nil
 }
 
@@ -1971,7 +1971,7 @@ func dispatchShellSurfaceConfigure(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "configure", uint32(edges), width, height)
 	}
-	F(O.GetData(), ShellSurfaceResize(edges), width, height)
+	F(O.GetData(), ShellSurface(O), ShellSurfaceResize(edges), width, height)
 	return nil
 }
 
@@ -1981,7 +1981,7 @@ func dispatchShellSurfacePopupDone(O Object, M Message) error {
 		return fmt.Errorf("ShellSurface.PopupDone has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), ShellSurface(O))
 	return nil
 }
 
@@ -2296,7 +2296,7 @@ type SurfaceListener struct {
 	// output.
 	//
 	// Note that a surface may be overlapping with zero or more outputs.
-	Enter func(data any, output Output)
+	Enter func(data any, self Surface, output Output)
 
 	// # Surface leaves an output
 	//
@@ -2309,7 +2309,7 @@ type SurfaceListener struct {
 	// has been sent, and the compositor might expect new surface content
 	// updates even if no enter event has been sent. The frame event should be
 	// used instead.
-	Leave func(data any, output Output)
+	Leave func(data any, self Surface, output Output)
 
 	// # Preferred buffer scale for the surface
 	//
@@ -2325,7 +2325,7 @@ type SurfaceListener struct {
 	// buffer.
 	//
 	// The compositor shall emit a scale value greater than 0.
-	PreferredBufferScale func(data any, factor int32)
+	PreferredBufferScale func(data any, self Surface, factor int32)
 
 	// # Preferred buffer transform for the surface
 	//
@@ -2338,7 +2338,7 @@ type SurfaceListener struct {
 	// Applying this transformation to the surface buffer contents and using
 	// wl_surface.set_buffer_transform might allow the compositor to use the
 	// surface buffer more efficiently.
-	PreferredBufferTransform func(data any, transform OutputTransform)
+	PreferredBufferTransform func(data any, self Surface, transform OutputTransform)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -2400,7 +2400,7 @@ func dispatchSurfaceEnter(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "enter", Object(output))
 	}
-	F(O.GetData(), Output(output))
+	F(O.GetData(), Surface(O), Output(output))
 	return nil
 }
 
@@ -2418,7 +2418,7 @@ func dispatchSurfaceLeave(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "leave", Object(output))
 	}
-	F(O.GetData(), Output(output))
+	F(O.GetData(), Surface(O), Output(output))
 	return nil
 }
 
@@ -2436,7 +2436,7 @@ func dispatchSurfacePreferredBufferScale(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "preferred_buffer_scale", factor)
 	}
-	F(O.GetData(), factor)
+	F(O.GetData(), Surface(O), factor)
 	return nil
 }
 
@@ -2454,7 +2454,7 @@ func dispatchSurfacePreferredBufferTransform(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "preferred_buffer_transform", uint32(transform))
 	}
-	F(O.GetData(), OutputTransform(transform))
+	F(O.GetData(), Surface(O), OutputTransform(transform))
 	return nil
 }
 
@@ -2937,7 +2937,7 @@ type SeatListener struct {
 	//
 	// The above behavior also applies to wl_keyboard and wl_touch with the
 	// keyboard and touch capabilities, respectively.
-	Capabilities func(data any, capabilities SeatCapability)
+	Capabilities func(data any, self Seat, capabilities SeatCapability)
 
 	// # Unique identifier for this seat
 	//
@@ -2957,7 +2957,7 @@ type SeatListener struct {
 	//
 	// Compositors may re-use the same seat name if the wl_seat global is
 	// destroyed and re-created later.
-	Name func(data any, name string)
+	Name func(data any, self Seat, name string)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -3031,7 +3031,7 @@ func dispatchSeatCapabilities(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "capabilities", uint32(capabilities))
 	}
-	F(O.GetData(), SeatCapability(capabilities))
+	F(O.GetData(), Seat(O), SeatCapability(capabilities))
 	return nil
 }
 
@@ -3049,7 +3049,7 @@ func dispatchSeatName(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "name", name)
 	}
-	F(O.GetData(), name)
+	F(O.GetData(), Seat(O), name)
 	return nil
 }
 
@@ -3159,7 +3159,7 @@ type PointerListener struct {
 	// When a seat's focus enters a surface, the pointer image
 	// is undefined and a client should respond to this event by setting
 	// an appropriate pointer image with the set_cursor request.
-	Enter func(data any, serial uint32, surface Surface, surfaceX float64, surfaceY float64)
+	Enter func(data any, self Pointer, serial uint32, surface Surface, surfaceX float64, surfaceY float64)
 
 	// # Leave event
 	//
@@ -3168,14 +3168,14 @@ type PointerListener struct {
 	//
 	// The leave notification is sent before the enter notification
 	// for the new focus.
-	Leave func(data any, serial uint32, surface Surface)
+	Leave func(data any, self Pointer, serial uint32, surface Surface)
 
 	// # Pointer motion event
 	//
 	// Notification of pointer location change. The arguments
 	// surface_x and surface_y are the location relative to the
 	// focused surface.
-	Motion func(data any, time uint32, surfaceX float64, surfaceY float64)
+	Motion func(data any, self Pointer, time uint32, surfaceX float64, surfaceY float64)
 
 	// # Pointer button event
 	//
@@ -3193,7 +3193,7 @@ type PointerListener struct {
 	// kernel's event code list. All other button codes above 0xFFFF are
 	// currently undefined but may be used in future versions of this
 	// protocol.
-	Button func(data any, serial uint32, time uint32, button uint32, state PointerButtonState)
+	Button func(data any, self Pointer, serial uint32, time uint32, button uint32, state PointerButtonState)
 
 	// # Axis event
 	//
@@ -3213,7 +3213,7 @@ type PointerListener struct {
 	//
 	// When applicable, a client can transform its content relative to the
 	// scroll distance.
-	Axis func(data any, time uint32, axis PointerAxis, value float64)
+	Axis func(data any, self Pointer, time uint32, axis PointerAxis, value float64)
 
 	// # End of a pointer event sequence
 	//
@@ -3251,7 +3251,7 @@ type PointerListener struct {
 	// Compositor-specific policies may require the wl_pointer.leave and
 	// wl_pointer.enter event being split across multiple wl_pointer.frame
 	// groups.
-	Frame func(data any)
+	Frame func(data any, self Pointer)
 
 	// # Axis source event
 	//
@@ -3280,7 +3280,7 @@ type PointerListener struct {
 	//
 	// The order of wl_pointer.axis_discrete and wl_pointer.axis_source is
 	// not guaranteed.
-	AxisSource func(data any, axisSource PointerAxisSource)
+	AxisSource func(data any, self Pointer, axisSource PointerAxisSource)
 
 	// # Axis stop event
 	//
@@ -3298,7 +3298,7 @@ type PointerListener struct {
 	// The timestamp is to be interpreted identical to the timestamp in the
 	// wl_pointer.axis event. The timestamp value may be the same as a
 	// preceding wl_pointer.axis event.
-	AxisStop func(data any, time uint32, axis PointerAxis)
+	AxisStop func(data any, self Pointer, time uint32, axis PointerAxis)
 
 	// # Axis click event
 	//
@@ -3334,7 +3334,7 @@ type PointerListener struct {
 	// not guaranteed.
 	//
 	// Deprecated: This item was deprecated in version 8.
-	AxisDiscrete func(data any, axis PointerAxis, discrete int32)
+	AxisDiscrete func(data any, self Pointer, axis PointerAxis, discrete int32)
 
 	// # Axis high-resolution scroll event
 	//
@@ -3359,7 +3359,7 @@ type PointerListener struct {
 	//
 	// The order of wl_pointer.axis_value120 and wl_pointer.axis_source is
 	// not guaranteed.
-	AxisValue120 func(data any, axis PointerAxis, value120 int32)
+	AxisValue120 func(data any, self Pointer, axis PointerAxis, value120 int32)
 
 	// # Axis relative physical direction event
 	//
@@ -3398,7 +3398,7 @@ type PointerListener struct {
 	// The order of wl_pointer.axis_relative_direction,
 	// wl_pointer.axis_discrete and wl_pointer.axis_source is not
 	// guaranteed.
-	AxisRelativeDirection func(data any, axis PointerAxis, direction PointerAxisRelativeDirection)
+	AxisRelativeDirection func(data any, self Pointer, axis PointerAxis, direction PointerAxisRelativeDirection)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -3568,7 +3568,7 @@ func dispatchPointerEnter(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), surfaceX, surfaceY)
 	}
-	F(O.GetData(), serial, Surface(surface), surfaceX, surfaceY)
+	F(O.GetData(), Pointer(O), serial, Surface(surface), surfaceX, surfaceY)
 	return nil
 }
 
@@ -3590,7 +3590,7 @@ func dispatchPointerLeave(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
 	}
-	F(O.GetData(), serial, Surface(surface))
+	F(O.GetData(), Pointer(O), serial, Surface(surface))
 	return nil
 }
 
@@ -3616,7 +3616,7 @@ func dispatchPointerMotion(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "motion", time, surfaceX, surfaceY)
 	}
-	F(O.GetData(), time, surfaceX, surfaceY)
+	F(O.GetData(), Pointer(O), time, surfaceX, surfaceY)
 	return nil
 }
 
@@ -3646,7 +3646,7 @@ func dispatchPointerButton(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "button", serial, time, button, uint32(state))
 	}
-	F(O.GetData(), serial, time, button, PointerButtonState(state))
+	F(O.GetData(), Pointer(O), serial, time, button, PointerButtonState(state))
 	return nil
 }
 
@@ -3672,7 +3672,7 @@ func dispatchPointerAxis(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis", time, uint32(axis), value)
 	}
-	F(O.GetData(), time, PointerAxis(axis), value)
+	F(O.GetData(), Pointer(O), time, PointerAxis(axis), value)
 	return nil
 }
 
@@ -3682,7 +3682,7 @@ func dispatchPointerFrame(O Object, M Message) error {
 		return fmt.Errorf("Pointer.Frame has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), Pointer(O))
 	return nil
 }
 
@@ -3700,7 +3700,7 @@ func dispatchPointerAxisSource(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis_source", uint32(axisSource))
 	}
-	F(O.GetData(), PointerAxisSource(axisSource))
+	F(O.GetData(), Pointer(O), PointerAxisSource(axisSource))
 	return nil
 }
 
@@ -3722,7 +3722,7 @@ func dispatchPointerAxisStop(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis_stop", time, uint32(axis))
 	}
-	F(O.GetData(), time, PointerAxis(axis))
+	F(O.GetData(), Pointer(O), time, PointerAxis(axis))
 	return nil
 }
 
@@ -3744,7 +3744,7 @@ func dispatchPointerAxisDiscrete(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis_discrete", uint32(axis), discrete)
 	}
-	F(O.GetData(), PointerAxis(axis), discrete)
+	F(O.GetData(), Pointer(O), PointerAxis(axis), discrete)
 	return nil
 }
 
@@ -3766,7 +3766,7 @@ func dispatchPointerAxisValue120(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis_value120", uint32(axis), value120)
 	}
-	F(O.GetData(), PointerAxis(axis), value120)
+	F(O.GetData(), Pointer(O), PointerAxis(axis), value120)
 	return nil
 }
 
@@ -3788,7 +3788,7 @@ func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "axis_relative_direction", uint32(axis), uint32(direction))
 	}
-	F(O.GetData(), PointerAxis(axis), PointerAxisRelativeDirection(direction))
+	F(O.GetData(), Pointer(O), PointerAxis(axis), PointerAxisRelativeDirection(direction))
 	return nil
 }
 
@@ -3886,7 +3886,7 @@ type KeyboardListener struct {
 	//
 	// From version 7 onwards, the fd must be mapped with MAP_PRIVATE by
 	// the recipient, as MAP_SHARED may fail.
-	Keymap func(data any, format KeyboardKeymapFormat, fd int, size uint32)
+	Keymap func(data any, self Keyboard, format KeyboardKeymapFormat, fd int, size uint32)
 
 	// # Enter event
 	//
@@ -3900,7 +3900,7 @@ type KeyboardListener struct {
 	// the surface argument and the keys currently logically down to the keys
 	// in the keys argument. The compositor must not send this event if the
 	// wl_keyboard already had an active surface immediately before this event.
-	Enter func(data any, serial uint32, surface Surface, keys []byte)
+	Enter func(data any, self Keyboard, serial uint32, surface Surface, keys []byte)
 
 	// # Leave event
 	//
@@ -3914,7 +3914,7 @@ type KeyboardListener struct {
 	// defaults. The compositor must not send this event if the active surface
 	// of the wl_keyboard was not equal to the surface argument immediately
 	// before this event.
-	Leave func(data any, serial uint32, surface Surface)
+	Leave func(data any, self Keyboard, serial uint32, surface Surface)
 
 	// # Key event
 	//
@@ -3936,7 +3936,7 @@ type KeyboardListener struct {
 	// compositor must not send this event if state is pressed (resp. released)
 	// and the key was already logically down (resp. was not logically down)
 	// immediately before this event.
-	Key func(data any, serial uint32, time uint32, key uint32, state KeyboardKeyState)
+	Key func(data any, self Keyboard, serial uint32, time uint32, key uint32, state KeyboardKeyState)
 
 	// # Modifier and group state
 	//
@@ -3953,7 +3953,7 @@ type KeyboardListener struct {
 	//
 	// In the wl_keyboard logical state, this event updates the modifiers and
 	// group.
-	Modifiers func(data any, serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32)
+	Modifiers func(data any, self Keyboard, serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32)
 
 	// # Repeat rate and delay
 	//
@@ -3969,7 +3969,7 @@ type KeyboardListener struct {
 	// This event can be sent later on as well with a new value if necessary,
 	// so clients should continue listening for the event past the creation
 	// of wl_keyboard.
-	RepeatInfo func(data any, rate int32, delay int32)
+	RepeatInfo func(data any, self Keyboard, rate int32, delay int32)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -4051,7 +4051,7 @@ func dispatchKeyboardKeymap(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "keymap", uint32(format), fd, size)
 	}
-	F(O.GetData(), KeyboardKeymapFormat(format), fd, size)
+	F(O.GetData(), Keyboard(O), KeyboardKeymapFormat(format), fd, size)
 	return nil
 }
 
@@ -4077,7 +4077,7 @@ func dispatchKeyboardEnter(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), keys)
 	}
-	F(O.GetData(), serial, Surface(surface), keys)
+	F(O.GetData(), Keyboard(O), serial, Surface(surface), keys)
 	return nil
 }
 
@@ -4099,7 +4099,7 @@ func dispatchKeyboardLeave(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
 	}
-	F(O.GetData(), serial, Surface(surface))
+	F(O.GetData(), Keyboard(O), serial, Surface(surface))
 	return nil
 }
 
@@ -4129,7 +4129,7 @@ func dispatchKeyboardKey(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "key", serial, time, key, uint32(state))
 	}
-	F(O.GetData(), serial, time, key, KeyboardKeyState(state))
+	F(O.GetData(), Keyboard(O), serial, time, key, KeyboardKeyState(state))
 	return nil
 }
 
@@ -4163,7 +4163,7 @@ func dispatchKeyboardModifiers(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
 	}
-	F(O.GetData(), serial, modsDepressed, modsLatched, modsLocked, group)
+	F(O.GetData(), Keyboard(O), serial, modsDepressed, modsLatched, modsLocked, group)
 	return nil
 }
 
@@ -4185,7 +4185,7 @@ func dispatchKeyboardRepeatInfo(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "repeat_info", rate, delay)
 	}
-	F(O.GetData(), rate, delay)
+	F(O.GetData(), Keyboard(O), rate, delay)
 	return nil
 }
 
@@ -4221,19 +4221,19 @@ type TouchListener struct {
 	// assigned a unique ID. Future events from this touch point reference
 	// this ID. The ID ceases to be valid after a touch up event and may be
 	// reused in the future.
-	Down func(data any, serial uint32, time uint32, surface Surface, id int32, x float64, y float64)
+	Down func(data any, self Touch, serial uint32, time uint32, surface Surface, id int32, x float64, y float64)
 
 	// # End of a touch event sequence
 	//
 	// The touch point has disappeared. No further events will be sent for
 	// this touch point and the touch point's ID is released and may be
 	// reused in a future touch down event.
-	Up func(data any, serial uint32, time uint32, id int32)
+	Up func(data any, self Touch, serial uint32, time uint32, id int32)
 
 	// # Update of touch point coordinates
 	//
 	// A touch point has changed coordinates.
-	Motion func(data any, time uint32, id int32, x float64, y float64)
+	Motion func(data any, self Touch, time uint32, id int32, x float64, y float64)
 
 	// # End of touch frame event
 	//
@@ -4245,7 +4245,7 @@ type TouchListener struct {
 	// guarantee is provided about the set of events within a frame. A client
 	// must assume that any state not updated in a frame is unchanged from the
 	// previously known state.
-	Frame func(data any)
+	Frame func(data any, self Touch)
 
 	// # Touch session cancelled
 	//
@@ -4257,7 +4257,7 @@ type TouchListener struct {
 	// this surface may reuse the touch point ID.
 	//
 	// No frame event is required after the cancel event.
-	Cancel func(data any)
+	Cancel func(data any, self Touch)
 
 	// # Update shape of touch point
 	//
@@ -4286,7 +4286,7 @@ type TouchListener struct {
 	// This event is only sent by the compositor if the touch device supports
 	// shape reports. The client has to make reasonable assumptions about the
 	// shape if it did not receive this event.
-	Shape func(data any, id int32, major float64, minor float64)
+	Shape func(data any, self Touch, id int32, major float64, minor float64)
 
 	// # Update orientation of touch point
 	//
@@ -4313,7 +4313,7 @@ type TouchListener struct {
 	//
 	// This event is only sent by the compositor if the touch device supports
 	// orientation reports.
-	Orientation func(data any, id int32, orientation float64)
+	Orientation func(data any, self Touch, id int32, orientation float64)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -4367,7 +4367,7 @@ func dispatchTouchDown(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "down", serial, time, Object(surface), id, x, y)
 	}
-	F(O.GetData(), serial, time, Surface(surface), id, x, y)
+	F(O.GetData(), Touch(O), serial, time, Surface(surface), id, x, y)
 	return nil
 }
 
@@ -4393,7 +4393,7 @@ func dispatchTouchUp(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "up", serial, time, id)
 	}
-	F(O.GetData(), serial, time, id)
+	F(O.GetData(), Touch(O), serial, time, id)
 	return nil
 }
 
@@ -4423,7 +4423,7 @@ func dispatchTouchMotion(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "motion", time, id, x, y)
 	}
-	F(O.GetData(), time, id, x, y)
+	F(O.GetData(), Touch(O), time, id, x, y)
 	return nil
 }
 
@@ -4433,7 +4433,7 @@ func dispatchTouchFrame(O Object, M Message) error {
 		return fmt.Errorf("Touch.Frame has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), Touch(O))
 	return nil
 }
 
@@ -4443,7 +4443,7 @@ func dispatchTouchCancel(O Object, M Message) error {
 		return fmt.Errorf("Touch.Cancel has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), Touch(O))
 	return nil
 }
 
@@ -4469,7 +4469,7 @@ func dispatchTouchShape(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "shape", id, major, minor)
 	}
-	F(O.GetData(), id, major, minor)
+	F(O.GetData(), Touch(O), id, major, minor)
 	return nil
 }
 
@@ -4491,7 +4491,7 @@ func dispatchTouchOrientation(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "orientation", id, orientation)
 	}
-	F(O.GetData(), id, orientation)
+	F(O.GetData(), Touch(O), id, orientation)
 	return nil
 }
 
@@ -4541,7 +4541,7 @@ type OutputListener struct {
 	// outputs, might fake this information. Instead of using x and y, clients
 	// should use xdg_output.logical_position. Instead of using make and model,
 	// clients should use name and description.
-	Geometry func(data any, x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform)
+	Geometry func(data any, self Output, x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform)
 
 	// # Advertise available modes for the output
 	//
@@ -4578,7 +4578,7 @@ type OutputListener struct {
 	// Note: this information is not always meaningful for all outputs. Some
 	// compositors, such as those exposing virtual outputs, might fake the
 	// refresh rate or the size.
-	Mode func(data any, flags OutputMode, width int32, height int32, refresh int32)
+	Mode func(data any, self Output, flags OutputMode, width int32, height int32, refresh int32)
 
 	// # Sent all information about output
 	//
@@ -4587,7 +4587,7 @@ type OutputListener struct {
 	// other property changes done after that. This allows
 	// changes to the output properties to be seen as
 	// atomic, even if they happen via multiple events.
-	Done func(data any)
+	Done func(data any, self Output)
 
 	// # Output scaling properties
 	//
@@ -4609,7 +4609,7 @@ type OutputListener struct {
 	// scale to use for a surface.
 	//
 	// The scale event will be followed by a done event.
-	Scale func(data any, factor int32)
+	Scale func(data any, self Output, factor int32)
 
 	// # Name of this output
 	//
@@ -4641,7 +4641,7 @@ type OutputListener struct {
 	// same name if possible.
 	//
 	// The name event will be followed by a done event.
-	Name func(data any, name string)
+	Name func(data any, self Output, name string)
 
 	// # Human-readable description of this output
 	//
@@ -4659,7 +4659,7 @@ type OutputListener struct {
 	// not be sent at all.
 	//
 	// The description event will be followed by a done event.
-	Description func(data any, description string)
+	Description func(data any, self Output, description string)
 
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
@@ -4798,7 +4798,7 @@ func dispatchOutputGeometry(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
 	}
-	F(O.GetData(), x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
+	F(O.GetData(), Output(O), x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
 	return nil
 }
 
@@ -4828,7 +4828,7 @@ func dispatchOutputMode(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "mode", uint32(flags), width, height, refresh)
 	}
-	F(O.GetData(), OutputMode(flags), width, height, refresh)
+	F(O.GetData(), Output(O), OutputMode(flags), width, height, refresh)
 	return nil
 }
 
@@ -4838,7 +4838,7 @@ func dispatchOutputDone(O Object, M Message) error {
 		return fmt.Errorf("Output.Done has nil callback")
 	}
 
-	F(O.GetData())
+	F(O.GetData(), Output(O))
 	return nil
 }
 
@@ -4856,7 +4856,7 @@ func dispatchOutputScale(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "scale", factor)
 	}
-	F(O.GetData(), factor)
+	F(O.GetData(), Output(O), factor)
 	return nil
 }
 
@@ -4874,7 +4874,7 @@ func dispatchOutputName(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "name", name)
 	}
-	F(O.GetData(), name)
+	F(O.GetData(), Output(O), name)
 	return nil
 }
 
@@ -4892,7 +4892,7 @@ func dispatchOutputDescription(O Object, M Message) error {
 	if O.Debug() {
 		M.DebugEvent(O.GetDisplay(), "description", description)
 	}
-	F(O.GetData(), description)
+	F(O.GetData(), Output(O), description)
 	return nil
 }
 

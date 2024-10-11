@@ -32,7 +32,8 @@ func (w *ifaceWriter) Generate() {
 	w.writeType()
 
 	if w.hasEvents {
-		w.writeDispatcherType()
+		w.writeDispatcherBase()
+		w.writeDispatcherIface()
 	}
 
 	w.writeImpl()
@@ -158,12 +159,58 @@ func (w *ifaceWriter) writeDestructor() {
 	}
 }
 
-// writeDispatcherType writes the listener interface for the given Wayland
+// writeDispatcherBase writes the base struct which implements the listener
+// interface for the given Wayland protocol interface. There must be at least 1
+// event defined in the interface.
+func (w *ifaceWriter) writeDispatcherBase() {
+	// Write the struct type.
+	w.ctx.Fmt(
+		"type %sListenerBase struct { _ struct{} }\n\n",
+		pascalCase(w.iface.Name),
+	)
+
+	// Write the private listener base method for forced backwards-compat.
+	w.ctx.Fmt(
+		"func (*%[1]sListenerBase) private_%[1]s() {}\n",
+		pascalCase(w.iface.Name),
+	)
+
+	// Write a no-op method for each event in the interface.
+	for _, evt := range w.iface.Events {
+		args := make([]string, 0, len(evt.Args))
+		for _, arg := range evt.Args {
+			argName := camelCase(arg.Name)
+			argType := w.ctx.ArgType(w.path.Event(evt).Arg(arg), w.iface, arg)
+
+			args = append(args, fmt.Sprintf("%s %s", argName, argType))
+		}
+
+		w.ctx.Fmt(
+			"func (*%sListenerBase) %s(%s) {}\n",
+			pascalCase(w.iface.Name),
+			pascalCase(evt.Name),
+			strings.Join(args, ","),
+		)
+	}
+}
+
+// writeDispatcherIface writes the listener interface for the given Wayland
 // protocol interface. There must be at least 1 event defined in the interface.
-func (w *ifaceWriter) writeDispatcherType() {
+func (w *ifaceWriter) writeDispatcherIface() {
 	// Begin writing the interface type.
 	w.ctx.Fmt(
 		"type %sListener interface {\n",
+		pascalCase(w.iface.Name),
+	)
+
+	// Write a private method which forces users to embed the base listener
+	// struct to ensure backwards compatibility if/when new events are added.
+	w.ctx.Fmt(
+		"// Private. Enforces embedding of %sListenerBase for backwards compatibility.\n",
+		pascalCase(w.iface.Name),
+	)
+	w.ctx.Fmt(
+		"private_%s()\n\n",
 		pascalCase(w.iface.Name),
 	)
 

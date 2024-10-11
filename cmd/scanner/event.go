@@ -188,6 +188,8 @@ func (w *eventWriter) writeEnd() {
 // writeFuncCheck generates code to retrieve the function pointer for this event
 // and ensure that it is non-nil.
 func (w *eventWriter) writeFuncCheck() {
+	w.ctx.importFmt = true
+
 	w.ctx.Fmt(
 		"F := O.GetListener().(%sListener).%s\n",
 		pascalCase(w.iface.Name),

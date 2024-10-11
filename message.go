@@ -250,7 +250,7 @@ func (m *Message) WriteString(x string, nullable bool) {
 
 	// Include the null terminator in the string length.
 	strLen := uint32(len(x) + 1)
-	roundLen := int(strLen & ^uint32(0x3))
+	roundLen := int((strLen + 3) & ^uint32(0x3))
 	if m.bufPtr+roundLen > len(m.buf) {
 		panic(ErrShortMessage)
 	}

@@ -1,6 +1,13 @@
 package wl
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"fmt"
+	"os"
+	"strings"
+
+	"golang.org/x/sys/unix"
+)
 
 // Message provides a convenient way for auto-generated code to write Wayland
 // request messages and read Wayland event messages.
@@ -38,6 +45,18 @@ func NewMessage(numFd int) Message {
 // given data.
 func newMessageFrom(buf []byte, fd []int) Message {
 	return Message{buf, fd, msgHdrSize, 0}
+}
+
+// DebugEvent prints out a log message describing the given arguments as an
+// event.
+func (m *Message) DebugEvent(dpy *Display, name string, args ...any) {
+	m.debug(dpy, false, name, args...)
+}
+
+// DebugRequest prints out a log message describing the given arguments as a
+// request.
+func (m *Message) DebugRequest(dpy *Display, name string, args ...any) {
+	m.debug(dpy, true, name, args...)
 }
 
 // ReadInt attempts to read a 4-byte integer from m.
@@ -317,4 +336,60 @@ func (m *Message) WriteFd(x int) {
 func (m *Message) WriteHeader(id uint32, op uint16) {
 	binary.NativeEndian.PutUint32(m.buf[0:4], id)
 	binary.NativeEndian.PutUint32(m.buf[4:8], (uint32(m.bufPtr)<<16)|uint32(op))
+}
+
+// debug prints out a human-readable description of the given Message to stderr.
+func (m *Message) debug(dpy *Display, outbound bool, name string, args ...any) {
+	var ts unix.Timespec
+	_ = unix.ClockGettime(unix.CLOCK_REALTIME, &ts)
+	usec := uint32(ts.Sec*1000000 + ts.Nsec/1000)
+
+	id := binary.NativeEndian.Uint32(m.buf[0:4])
+	data := dpy.id.Get(id)
+
+	var direction string
+	if outbound {
+		direction = " -> "
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(
+		&b, "[%7d.%03d] %s%s#%d.%s(",
+		(usec/1000)%10000000, usec%1000,
+		direction, data.iface.Name, id, name,
+	)
+
+	for i, arg := range args {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+
+		switch arg := arg.(type) {
+		case int32, uint32:
+			fmt.Fprintf(&b, "%d", arg)
+		case float64:
+			fmt.Fprintf(&b, "%.03f", arg)
+		case string:
+			fmt.Fprintf(&b, "%q", arg)
+		case Object:
+			fmt.Fprintf(&b, "%s#%d", arg.iface.Name, arg.id)
+		case NewId:
+			fmt.Fprintf(&b, "new id %s#%d", arg.iface.Name, arg.id)
+		case []byte:
+			fmt.Fprintf(&b, "array[%d]", len(arg))
+		case int:
+			fmt.Fprintf(&b, "fd %d", arg)
+		default:
+			panic(fmt.Sprintf("cannot log type %T", arg))
+		}
+	}
+	b.WriteString(")\n")
+
+	fmt.Fprint(os.Stderr, b.String())
+}
+
+// getObjdata attempts to retrieve the object data attached to the object of m.
+func (m *Message) getObjdata(dpy *Display) *objdata {
+	id := binary.NativeEndian.Uint32(m.buf[0:4])
+	return dpy.id.Get(id)
 }

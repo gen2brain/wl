@@ -19,6 +19,10 @@ type Object struct {
 	*objdata
 }
 
+// NewId is a wrapper type for Object. It is only used to signify a difference
+// between object and new_id arguments when writing debug log messages.
+type NewId Object
+
 // fidx represents an index into the free list, or the lack of one. fidx ensures
 // that the zero value means "no index".
 //
@@ -81,6 +85,11 @@ func newIdmap() idmap {
 		client: halfmap{start: idClientStart, end: idClientEnd},
 		server: halfmap{start: idServerStart, end: idServerEnd},
 	}
+}
+
+// Debug returns whether or not debugging Wayland traffic is enabled.
+func (o Object) Debug() bool {
+	return o.dpy.debug
 }
 
 // Destroy renders the Object inert and prepares to recycle its ID.

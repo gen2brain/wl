@@ -17,6 +17,7 @@ import (
 // handles reading and dispatching events and writing requests.
 type Display struct {
 	conn   *net.UnixConn // Unix socket connection
+	debug  bool          // Whether WAYLAND_DEBUG was set
 	closed bool          // Whether the Unix socket has been closed
 	rq, wq queue         // Socket read/write queues
 	rqData chan msg      // Data to be placed into the read queue
@@ -73,9 +74,15 @@ func NewDisplay(name string) (*Display, error) {
 		return nil, errors.New("cast net.Conn: not *net.UnixConn")
 	}
 
+	debug := false
+	if env, ok := os.LookupEnv("WAYLAND_DEBUG"); ok {
+		debug = strings.Contains(env, "client") || strings.Contains(env, "1")
+	}
+
 	// Create and return the Display.
 	dpy := &Display{
 		conn:    unixConn,
+		debug:   debug,
 		rq:      newQueue(),
 		wq:      newQueue(),
 		rqData:  make(chan msg, readQueueSize),
@@ -283,6 +290,20 @@ func (d *Display) Roundtrip() error {
 	return nil
 }
 
+// debugInertEvent prints out a debug log message for an event received by an
+// inert object.
+func (d *Display) debugInertEvent(data *objdata, op uint16, msg []byte, fds []int) {
+	var ts unix.Timespec
+	_ = unix.ClockGettime(unix.CLOCK_REALTIME, &ts)
+	usec := uint32(ts.Sec*1000000 + ts.Nsec/1000)
+
+	fmt.Fprintf(
+		os.Stderr, "[%7d.%03d] discarded [%s]#%d.[event %d] (%d fd, %d byte)\n",
+		(usec/1000)%10000000, usec%1000,
+		data.iface.Name, data.id, op, len(fds), len(msg),
+	)
+}
+
 // dispatch reads all available events from the queue and calls their dispatch
 // handlers.
 func (d *Display) dispatch() (int, error) {
@@ -319,6 +340,11 @@ func (d *Display) dispatch() (int, error) {
 			return n, nil
 		}
 		if objdata.flags.IsInert() || objdata.listener == nil {
+			// If WAYLAND_DEBUG was set, log the event to stderr.
+			if d.debug {
+				d.debugInertEvent(objdata, op, data, fds)
+			}
+
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}

@@ -25,13 +25,7 @@
 
 package wl
 
-import (
-	"fmt"
-	"syscall"
-)
-
-var _ = fmt.Errorf
-var _ = syscall.Close
+import "fmt"
 
 // # Global registry object
 //
@@ -1046,9 +1040,6 @@ func dispatchDataSourceSend(O Object, M Message) error {
 		return err
 	}
 	fd := M.ReadFd()
-	if err != nil {
-		return err
-	}
 	O.GetListener().(DataSourceListener).Send(mimeType, fd)
 	return nil
 }
@@ -3482,9 +3473,6 @@ func dispatchKeyboardKeymap(O Object, M Message) error {
 		return err
 	}
 	fd := M.ReadFd()
-	if err != nil {
-		return err
-	}
 	size, err := M.ReadUint()
 	if err != nil {
 		return err

@@ -21,10 +21,6 @@ type eventWriter struct {
 // Events with a new_id argument without an attached interface are not supported
 // and will cause code generation to terminate.
 func (w *eventWriter) Generate() {
-	// Package fmt is required by the event dispatcher function to return an
-	// error if the user did not provide a callback function.
-	w.ctx.importFmt = true
-
 	if len(w.event.Args) == 0 {
 		w.generateEmpty()
 		return
@@ -175,7 +171,7 @@ func (w *eventWriter) getUserCallArgs() []string {
 
 // writeDebugLogger generates code to print a debug message describing this
 // Wayland event.
-func (w *eventWriter) writeDebugLogger(discarded bool) {
+func (w *eventWriter) writeDebugLogger(discarded string) {
 	var args []string
 	for _, arg := range w.event.Args {
 		switch arg.Type {
@@ -205,7 +201,7 @@ func (w *eventWriter) writeDebugLogger(discarded bool) {
 		}
 	}
 	w.ctx.Fmt(
-		"M.DebugEvent(O.GetDisplay(), %t, %q, %s)\n",
+		"M.DebugEvent(O.GetDisplay(), %s, %q, %s)\n",
 		discarded,
 		w.event.Name,
 		strings.Join(args, ","),
@@ -225,7 +221,7 @@ func (w *eventWriter) writeEnd(args []string) {
 		ifaceName,
 	)
 	w.ctx.String("if !K && O.Debug() {\n")
-	w.writeDebugLogger(true)
+	w.writeDebugLogger("true")
 	w.ctx.String("return nil }\n\n")
 
 	// Attempt to retrieve the function pointer for this event callback. If it
@@ -234,15 +230,10 @@ func (w *eventWriter) writeEnd(args []string) {
 		"F := L.%s\n",
 		eventName,
 	)
-	w.ctx.Fmt(
-		"if F == nil { return fmt.Errorf(\"%s.%s has nil callback\") }\n",
-		ifaceName,
-		eventName,
-	)
 
 	// Call the user's listener and close the method body.
 	w.ctx.String("if O.Debug() {")
-	w.writeDebugLogger(false)
+	w.writeDebugLogger("F == nil")
 	w.ctx.String("}\n\n")
 
 	args = append([]string{
@@ -250,7 +241,7 @@ func (w *eventWriter) writeEnd(args []string) {
 		fmt.Sprintf("%s(O)", ifaceName),
 	}, args...)
 	w.ctx.Fmt(
-		"R := F(%s)\n",
+		"var R error; if F != nil { R = F(%s) }\n",
 		strings.Join(args, ","),
 	)
 

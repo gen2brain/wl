@@ -1,14 +1,17 @@
 package meta_test
 
 import (
+	_ "embed"
 	"testing"
 
-	"github.com/tesselslate/wl/internal/protocol"
 	"github.com/tesselslate/wl/meta"
 )
 
+//go:embed wayland.xml
+var waylandXml []byte
+
 func TestWaylandXml(t *testing.T) {
-	_, err := meta.Parse(protocol.Wayland)
+	_, err := meta.Parse(waylandXml)
 	if err != nil {
 		t.Fatal(err)
 	}

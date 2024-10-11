@@ -51,16 +51,7 @@ import "fmt"
 // the object.
 type Registry Object
 
-type RegistryListenerBase struct{ _ struct{} }
-
-func (*RegistryListenerBase) private_Registry()                                {}
-func (*RegistryListenerBase) Global(name uint32, iface string, version uint32) {}
-func (*RegistryListenerBase) GlobalRemove(name uint32)                         {}
-
-type RegistryListener interface {
-	// Private. Enforces embedding of RegistryListenerBase for backwards compatibility.
-	private_Registry()
-
+type RegistryListener struct {
 	// # Announce global object
 	//
 	// Notify the client of global objects.
@@ -68,7 +59,7 @@ type RegistryListener interface {
 	// The event notifies the client that a global object with
 	// the given name is now available, and it implements the
 	// given version of the given interface.
-	Global(name uint32, iface string, version uint32)
+	Global func(data any, name uint32, iface string, version uint32)
 
 	// # Announce removal of global object
 	//
@@ -82,7 +73,10 @@ type RegistryListener interface {
 	// The object remains valid and requests to the object will be
 	// ignored until the client destroys it, to avoid races between
 	// the global going away and a client sending a request to it.
-	GlobalRemove(name uint32)
+	GlobalRemove func(data any, name uint32)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -100,11 +94,16 @@ func (o *Registry) Destroy() {
 
 // SetListener sets the event listener for the Registry. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Registry) SetListener(listener RegistryListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Registry) SetListener(listener RegistryListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 func dispatchRegistryGlobal(O Object, M Message) error {
+	F := O.GetListener().(RegistryListener).Global
+	if F == nil {
+		return fmt.Errorf("Registry.Global has nil callback")
+	}
+
 	name, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -117,16 +116,23 @@ func dispatchRegistryGlobal(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(RegistryListener).Global(name, iface, version)
+
+	F(O.GetData(), name, iface, version)
 	return nil
 }
 
 func dispatchRegistryGlobalRemove(O Object, M Message) error {
+	F := O.GetListener().(RegistryListener).GlobalRemove
+	if F == nil {
+		return fmt.Errorf("Registry.GlobalRemove has nil callback")
+	}
+
 	name, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(RegistryListener).GlobalRemove(name)
+
+	F(O.GetData(), name)
 	return nil
 }
 
@@ -153,19 +159,14 @@ func (S *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
 // factory interfaces, the wl_callback interface is frozen at version 1.
 type Callback Object
 
-type CallbackListenerBase struct{ _ struct{} }
-
-func (*CallbackListenerBase) private_Callback()        {}
-func (*CallbackListenerBase) Done(callbackData uint32) {}
-
-type CallbackListener interface {
-	// Private. Enforces embedding of CallbackListenerBase for backwards compatibility.
-	private_Callback()
-
+type CallbackListener struct {
 	// # Done event
 	//
 	// Notify the client when the related request is done.
-	Done(callbackData uint32)
+	Done func(data any, callbackData uint32)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -183,16 +184,22 @@ func (o *Callback) Destroy() {
 
 // SetListener sets the event listener for the Callback. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Callback) SetListener(listener CallbackListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Callback) SetListener(listener CallbackListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 func dispatchCallbackDone(O Object, M Message) error {
+	F := O.GetListener().(CallbackListener).Done
+	if F == nil {
+		return fmt.Errorf("Callback.Done has nil callback")
+	}
+
 	callbackData, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(CallbackListener).Done(callbackData)
+
+	F(O.GetData(), callbackData)
 	O.Destroy()
 	return nil
 }
@@ -335,21 +342,16 @@ func (S *ShmPool) Resize(size int32) {
 // that can be used for buffers.
 type Shm Object
 
-type ShmListenerBase struct{ _ struct{} }
-
-func (*ShmListenerBase) private_Shm()            {}
-func (*ShmListenerBase) Format(format ShmFormat) {}
-
-type ShmListener interface {
-	// Private. Enforces embedding of ShmListenerBase for backwards compatibility.
-	private_Shm()
-
+type ShmListener struct {
 	// # Pixel format description
 	//
 	// Informs the client about a valid pixel format that
 	// can be used for buffers. Known formats include
 	// argb8888 and xrgb8888.
-	Format(format ShmFormat)
+	Format func(data any, format ShmFormat)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -366,8 +368,8 @@ func errorStrShm(code uint32) string {
 
 // SetListener sets the event listener for the Shm. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Shm) SetListener(listener ShmListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Shm) SetListener(listener ShmListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # wl_shm error values
@@ -546,11 +548,17 @@ func (v ShmFormat) String() string {
 }
 
 func dispatchShmFormat(O Object, M Message) error {
+	F := O.GetListener().(ShmListener).Format
+	if F == nil {
+		return fmt.Errorf("Shm.Format has nil callback")
+	}
+
 	format, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(ShmListener).Format(ShmFormat(format))
+
+	F(O.GetData(), ShmFormat(format))
 	return nil
 }
 
@@ -605,15 +613,7 @@ func (S *Shm) Release() {
 // factory interfaces, the wl_buffer interface is frozen at version 1.
 type Buffer Object
 
-type BufferListenerBase struct{ _ struct{} }
-
-func (*BufferListenerBase) private_Buffer() {}
-func (*BufferListenerBase) Release()        {}
-
-type BufferListener interface {
-	// Private. Enforces embedding of BufferListenerBase for backwards compatibility.
-	private_Buffer()
-
+type BufferListener struct {
 	// # Compositor releases buffer
 	//
 	// Sent when this wl_buffer is no longer used by the compositor.
@@ -628,7 +628,10 @@ type BufferListener interface {
 	// this is possible, when the compositor maintains a copy of the
 	// wl_surface contents, e.g. as a GL texture. This is an important
 	// optimization for GL(ES) compositors with wl_shm clients.
-	Release()
+	Release func(data any)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -641,12 +644,17 @@ var BufferInterface = Interface{
 
 // SetListener sets the event listener for the Buffer. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Buffer) SetListener(listener BufferListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Buffer) SetListener(listener BufferListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 func dispatchBufferRelease(O Object, M Message) error {
-	O.GetListener().(BufferListener).Release()
+	F := O.GetListener().(BufferListener).Release
+	if F == nil {
+		return fmt.Errorf("Buffer.Release has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
@@ -674,22 +682,12 @@ func (S *Buffer) Destroy() {
 // data directly from the source client.
 type DataOffer Object
 
-type DataOfferListenerBase struct{ _ struct{} }
-
-func (*DataOfferListenerBase) private_DataOffer()                                     {}
-func (*DataOfferListenerBase) Offer(mimeType string)                                  {}
-func (*DataOfferListenerBase) SourceActions(sourceActions DataDeviceManagerDndAction) {}
-func (*DataOfferListenerBase) Action(dndAction DataDeviceManagerDndAction)            {}
-
-type DataOfferListener interface {
-	// Private. Enforces embedding of DataOfferListenerBase for backwards compatibility.
-	private_DataOffer()
-
+type DataOfferListener struct {
 	// # Advertise offered mime type
 	//
 	// Sent immediately after creating the wl_data_offer object.  One
 	// event per offered mime type.
-	Offer(mimeType string)
+	Offer func(data any, mimeType string)
 
 	// # Notify the source-side available actions
 	//
@@ -697,7 +695,7 @@ type DataOfferListener interface {
 	// will be sent immediately after creating the wl_data_offer object,
 	// or anytime the source side changes its offered actions through
 	// wl_data_source.set_actions.
-	SourceActions(sourceActions DataDeviceManagerDndAction)
+	SourceActions func(data any, sourceActions DataDeviceManagerDndAction)
 
 	// # Notify the selected action
 	//
@@ -736,7 +734,10 @@ type DataOfferListener interface {
 	// user (e.g. popping up a menu with the available options). The
 	// final wl_data_offer.set_actions and wl_data_offer.accept requests
 	// must happen before the call to wl_data_offer.finish.
-	Action(dndAction DataDeviceManagerDndAction)
+	Action func(data any, dndAction DataDeviceManagerDndAction)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -753,8 +754,8 @@ func errorStrDataOffer(code uint32) string {
 
 // SetListener sets the event listener for the DataOffer. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *DataOffer) SetListener(listener DataOfferListener) {
-	(*Object)(o).SetListener(listener)
+func (o *DataOffer) SetListener(listener DataOfferListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 type DataOfferError int32
@@ -778,29 +779,47 @@ func (v DataOfferError) String() string {
 }
 
 func dispatchDataOfferOffer(O Object, M Message) error {
+	F := O.GetListener().(DataOfferListener).Offer
+	if F == nil {
+		return fmt.Errorf("DataOffer.Offer has nil callback")
+	}
+
 	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataOfferListener).Offer(mimeType)
+
+	F(O.GetData(), mimeType)
 	return nil
 }
 
 func dispatchDataOfferSourceActions(O Object, M Message) error {
+	F := O.GetListener().(DataOfferListener).SourceActions
+	if F == nil {
+		return fmt.Errorf("DataOffer.SourceActions has nil callback")
+	}
+
 	sourceActions, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataOfferListener).SourceActions(DataDeviceManagerDndAction(sourceActions))
+
+	F(O.GetData(), DataDeviceManagerDndAction(sourceActions))
 	return nil
 }
 
 func dispatchDataOfferAction(O Object, M Message) error {
+	F := O.GetListener().(DataOfferListener).Action
+	if F == nil {
+		return fmt.Errorf("DataOffer.Action has nil callback")
+	}
+
 	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataOfferListener).Action(DataDeviceManagerDndAction(dndAction))
+
+	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -939,34 +958,21 @@ func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredA
 // to requests to transfer the data.
 type DataSource Object
 
-type DataSourceListenerBase struct{ _ struct{} }
-
-func (*DataSourceListenerBase) private_DataSource()                         {}
-func (*DataSourceListenerBase) Target(mimeType string)                      {}
-func (*DataSourceListenerBase) Send(mimeType string, fd int)                {}
-func (*DataSourceListenerBase) Cancelled()                                  {}
-func (*DataSourceListenerBase) DndDropPerformed()                           {}
-func (*DataSourceListenerBase) DndFinished()                                {}
-func (*DataSourceListenerBase) Action(dndAction DataDeviceManagerDndAction) {}
-
-type DataSourceListener interface {
-	// Private. Enforces embedding of DataSourceListenerBase for backwards compatibility.
-	private_DataSource()
-
+type DataSourceListener struct {
 	// # A target accepts an offered mime type
 	//
 	// Sent when a target accepts pointer_focus or motion events.  If
 	// a target does not accept any of the offered types, type is NULL.
 	//
 	// Used for feedback during drag-and-drop.
-	Target(mimeType string)
+	Target func(data any, mimeType string)
 
 	// # Send the data
 	//
 	// Request for data from the client.  Send the data as the
 	// specified mime type over the passed file descriptor, then
 	// close it.
-	Send(mimeType string, fd int)
+	Send func(data any, mimeType string, fd int)
 
 	// # Selection was cancelled
 	//
@@ -990,7 +996,7 @@ type DataSourceListener interface {
 	// For objects of version 2 or older, wl_data_source.cancelled will
 	// only be emitted if the data source was replaced by another data
 	// source.
-	Cancelled()
+	Cancelled func(data any)
 
 	// # The drag-and-drop operation physically finished
 	//
@@ -1003,7 +1009,7 @@ type DataSourceListener interface {
 	//
 	// Note that the data_source may still be used in the future and should
 	// not be destroyed here.
-	DndDropPerformed()
+	DndDropPerformed func(data any)
 
 	// # The drag-and-drop operation concluded
 	//
@@ -1013,7 +1019,7 @@ type DataSourceListener interface {
 	//
 	// If the action used to perform the operation was "move", the
 	// source can now delete the transferred data.
-	DndFinished()
+	DndFinished func(data any)
 
 	// # Notify the selected action
 	//
@@ -1042,7 +1048,10 @@ type DataSourceListener interface {
 	//
 	// Clients can trigger cursor surface changes from this point, so
 	// they reflect the current action.
-	Action(dndAction DataDeviceManagerDndAction)
+	Action func(data any, dndAction DataDeviceManagerDndAction)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -1059,8 +1068,8 @@ func errorStrDataSource(code uint32) string {
 
 // SetListener sets the event listener for the DataSource. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *DataSource) SetListener(listener DataSourceListener) {
-	(*Object)(o).SetListener(listener)
+func (o *DataSource) SetListener(listener DataSourceListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 type DataSourceError int32
@@ -1082,45 +1091,78 @@ func (v DataSourceError) String() string {
 }
 
 func dispatchDataSourceTarget(O Object, M Message) error {
+	F := O.GetListener().(DataSourceListener).Target
+	if F == nil {
+		return fmt.Errorf("DataSource.Target has nil callback")
+	}
+
 	mimeType, err := M.ReadString(true)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataSourceListener).Target(mimeType)
+
+	F(O.GetData(), mimeType)
 	return nil
 }
 
 func dispatchDataSourceSend(O Object, M Message) error {
+	F := O.GetListener().(DataSourceListener).Send
+	if F == nil {
+		return fmt.Errorf("DataSource.Send has nil callback")
+	}
+
 	mimeType, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
 	fd := M.ReadFd()
-	O.GetListener().(DataSourceListener).Send(mimeType, fd)
+
+	F(O.GetData(), mimeType, fd)
 	return nil
 }
 
 func dispatchDataSourceCancelled(O Object, M Message) error {
-	O.GetListener().(DataSourceListener).Cancelled()
+	F := O.GetListener().(DataSourceListener).Cancelled
+	if F == nil {
+		return fmt.Errorf("DataSource.Cancelled has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchDataSourceDndDropPerformed(O Object, M Message) error {
-	O.GetListener().(DataSourceListener).DndDropPerformed()
+	F := O.GetListener().(DataSourceListener).DndDropPerformed
+	if F == nil {
+		return fmt.Errorf("DataSource.DndDropPerformed has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchDataSourceDndFinished(O Object, M Message) error {
-	O.GetListener().(DataSourceListener).DndFinished()
+	F := O.GetListener().(DataSourceListener).DndFinished
+	if F == nil {
+		return fmt.Errorf("DataSource.DndFinished has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchDataSourceAction(O Object, M Message) error {
+	F := O.GetListener().(DataSourceListener).Action
+	if F == nil {
+		return fmt.Errorf("DataSource.Action has nil callback")
+	}
+
 	dndAction, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataSourceListener).Action(DataDeviceManagerDndAction(dndAction))
+
+	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
 
@@ -1180,21 +1222,7 @@ func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
 // mechanisms such as copy-and-paste and drag-and-drop.
 type DataDevice Object
 
-type DataDeviceListenerBase struct{ _ struct{} }
-
-func (*DataDeviceListenerBase) private_DataDevice()    {}
-func (*DataDeviceListenerBase) DataOffer(id DataOffer) {}
-func (*DataDeviceListenerBase) Enter(serial uint32, surface Surface, x float64, y float64, id DataOffer) {
-}
-func (*DataDeviceListenerBase) Leave()                                   {}
-func (*DataDeviceListenerBase) Motion(time uint32, x float64, y float64) {}
-func (*DataDeviceListenerBase) Drop()                                    {}
-func (*DataDeviceListenerBase) Selection(id DataOffer)                   {}
-
-type DataDeviceListener interface {
-	// Private. Enforces embedding of DataDeviceListenerBase for backwards compatibility.
-	private_DataDevice()
-
+type DataDeviceListener struct {
 	// # Introduce a new wl_data_offer
 	//
 	// The data_offer event introduces a new wl_data_offer object,
@@ -1204,7 +1232,7 @@ type DataDeviceListener interface {
 	// following the data_device.data_offer event, the new data_offer
 	// object will send out data_offer.offer events to describe the
 	// mime types it offers.
-	DataOffer(id DataOffer)
+	DataOffer func(data any, id DataOffer)
 
 	// # Initiate drag-and-drop session
 	//
@@ -1212,14 +1240,14 @@ type DataDeviceListener interface {
 	// a surface owned by the client.  The position of the pointer at
 	// enter time is provided by the x and y arguments, in surface-local
 	// coordinates.
-	Enter(serial uint32, surface Surface, x float64, y float64, id DataOffer)
+	Enter func(data any, serial uint32, surface Surface, x float64, y float64, id DataOffer)
 
 	// # End drag-and-drop session
 	//
 	// This event is sent when the drag-and-drop pointer leaves the
 	// surface and the session ends.  The client must destroy the
 	// wl_data_offer introduced at enter time at this point.
-	Leave()
+	Leave func(data any)
 
 	// # Drag-and-drop session motion
 	//
@@ -1227,7 +1255,7 @@ type DataDeviceListener interface {
 	// the currently focused surface. The new position of the pointer
 	// is provided by the x and y arguments, in surface-local
 	// coordinates.
-	Motion(time uint32, x float64, y float64)
+	Motion func(data any, time uint32, x float64, y float64)
 
 	// # End drag-and-drop session successfully
 	//
@@ -1244,7 +1272,7 @@ type DataDeviceListener interface {
 	// final. The drag-and-drop destination is expected to perform one last
 	// wl_data_offer.set_actions request, or wl_data_offer.destroy in order
 	// to cancel the operation.
-	Drop()
+	Drop func(data any)
 
 	// # Advertise new selection
 	//
@@ -1260,7 +1288,10 @@ type DataDeviceListener interface {
 	// keyboard focus within the same client doesn't mean a new selection
 	// will be sent.  The client must destroy the previous selection
 	// data_offer, if any, upon receiving this event.
-	Selection(id DataOffer)
+	Selection func(data any, id DataOffer)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -1277,8 +1308,8 @@ func errorStrDataDevice(code uint32) string {
 
 // SetListener sets the event listener for the DataDevice. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *DataDevice) SetListener(listener DataDeviceListener) {
-	(*Object)(o).SetListener(listener)
+func (o *DataDevice) SetListener(listener DataDeviceListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 type DataDeviceError int32
@@ -1300,15 +1331,26 @@ func (v DataDeviceError) String() string {
 }
 
 func dispatchDataDeviceDataOffer(O Object, M Message) error {
+	F := O.GetListener().(DataDeviceListener).DataOffer
+	if F == nil {
+		return fmt.Errorf("DataDevice.DataOffer has nil callback")
+	}
+
 	id, err := M.ReadNewId(O, &DataOfferInterface)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataDeviceListener).DataOffer(DataOffer(id))
+
+	F(O.GetData(), DataOffer(id))
 	return nil
 }
 
 func dispatchDataDeviceEnter(O Object, M Message) error {
+	F := O.GetListener().(DataDeviceListener).Enter
+	if F == nil {
+		return fmt.Errorf("DataDevice.Enter has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1329,16 +1371,27 @@ func dispatchDataDeviceEnter(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataDeviceListener).Enter(serial, Surface(surface), x, y, DataOffer(id))
+
+	F(O.GetData(), serial, Surface(surface), x, y, DataOffer(id))
 	return nil
 }
 
 func dispatchDataDeviceLeave(O Object, M Message) error {
-	O.GetListener().(DataDeviceListener).Leave()
+	F := O.GetListener().(DataDeviceListener).Leave
+	if F == nil {
+		return fmt.Errorf("DataDevice.Leave has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchDataDeviceMotion(O Object, M Message) error {
+	F := O.GetListener().(DataDeviceListener).Motion
+	if F == nil {
+		return fmt.Errorf("DataDevice.Motion has nil callback")
+	}
+
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1351,21 +1404,33 @@ func dispatchDataDeviceMotion(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataDeviceListener).Motion(time, x, y)
+
+	F(O.GetData(), time, x, y)
 	return nil
 }
 
 func dispatchDataDeviceDrop(O Object, M Message) error {
-	O.GetListener().(DataDeviceListener).Drop()
+	F := O.GetListener().(DataDeviceListener).Drop
+	if F == nil {
+		return fmt.Errorf("DataDevice.Drop has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchDataDeviceSelection(O Object, M Message) error {
+	F := O.GetListener().(DataDeviceListener).Selection
+	if F == nil {
+		return fmt.Errorf("DataDevice.Selection has nil callback")
+	}
+
 	id, err := M.ReadObject(O.GetDisplay(), true)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(DataDeviceListener).Selection(DataOffer(id))
+
+	F(O.GetData(), DataOffer(id))
 	return nil
 }
 
@@ -1610,22 +1675,12 @@ func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
 // the wl_surface object.
 type ShellSurface Object
 
-type ShellSurfaceListenerBase struct{ _ struct{} }
-
-func (*ShellSurfaceListenerBase) private_ShellSurface()                                         {}
-func (*ShellSurfaceListenerBase) Ping(serial uint32)                                            {}
-func (*ShellSurfaceListenerBase) Configure(edges ShellSurfaceResize, width int32, height int32) {}
-func (*ShellSurfaceListenerBase) PopupDone()                                                    {}
-
-type ShellSurfaceListener interface {
-	// Private. Enforces embedding of ShellSurfaceListenerBase for backwards compatibility.
-	private_ShellSurface()
-
+type ShellSurfaceListener struct {
 	// # Ping client
 	//
 	// Ping a client to check if it is receiving events and sending
 	// requests. A client is expected to reply with a pong request.
-	Ping(serial uint32)
+	Ping func(data any, serial uint32)
 
 	// # Suggest resize
 	//
@@ -1646,14 +1701,17 @@ type ShellSurfaceListener interface {
 	//
 	// The width and height arguments specify the size of the window
 	// in surface-local coordinates.
-	Configure(edges ShellSurfaceResize, width int32, height int32)
+	Configure func(data any, edges ShellSurfaceResize, width int32, height int32)
 
 	// # Popup interaction is done
 	//
 	// The popup_done event is sent out when a popup grab is broken,
 	// that is, when the user clicks a surface that doesn't belong
 	// to the client owning the popup surface.
-	PopupDone()
+	PopupDone func(data any)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -1671,8 +1729,8 @@ func (o *ShellSurface) Destroy() {
 
 // SetListener sets the event listener for the ShellSurface. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *ShellSurface) SetListener(listener ShellSurfaceListener) {
-	(*Object)(o).SetListener(listener)
+func (o *ShellSurface) SetListener(listener ShellSurfaceListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # Edge values for resizing
@@ -1739,15 +1797,26 @@ func (v ShellSurfaceFullscreenMethod) String() string {
 }
 
 func dispatchShellSurfacePing(O Object, M Message) error {
+	F := O.GetListener().(ShellSurfaceListener).Ping
+	if F == nil {
+		return fmt.Errorf("ShellSurface.Ping has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(ShellSurfaceListener).Ping(serial)
+
+	F(O.GetData(), serial)
 	return nil
 }
 
 func dispatchShellSurfaceConfigure(O Object, M Message) error {
+	F := O.GetListener().(ShellSurfaceListener).Configure
+	if F == nil {
+		return fmt.Errorf("ShellSurface.Configure has nil callback")
+	}
+
 	edges, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -1760,12 +1829,18 @@ func dispatchShellSurfaceConfigure(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(ShellSurfaceListener).Configure(ShellSurfaceResize(edges), width, height)
+
+	F(O.GetData(), ShellSurfaceResize(edges), width, height)
 	return nil
 }
 
 func dispatchShellSurfacePopupDone(O Object, M Message) error {
-	O.GetListener().(ShellSurfaceListener).PopupDone()
+	F := O.GetListener().(ShellSurfaceListener).PopupDone
+	if F == nil {
+		return fmt.Errorf("ShellSurface.PopupDone has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
@@ -2032,18 +2107,7 @@ func (S *ShellSurface) SetClass(class string) {
 // switching is not allowed).
 type Surface Object
 
-type SurfaceListenerBase struct{ _ struct{} }
-
-func (*SurfaceListenerBase) private_Surface()                                   {}
-func (*SurfaceListenerBase) Enter(output Output)                                {}
-func (*SurfaceListenerBase) Leave(output Output)                                {}
-func (*SurfaceListenerBase) PreferredBufferScale(factor int32)                  {}
-func (*SurfaceListenerBase) PreferredBufferTransform(transform OutputTransform) {}
-
-type SurfaceListener interface {
-	// Private. Enforces embedding of SurfaceListenerBase for backwards compatibility.
-	private_Surface()
-
+type SurfaceListener struct {
 	// # Surface enters an output
 	//
 	// This is emitted whenever a surface's creation, movement, or resizing
@@ -2051,7 +2115,7 @@ type SurfaceListener interface {
 	// output.
 	//
 	// Note that a surface may be overlapping with zero or more outputs.
-	Enter(output Output)
+	Enter func(data any, output Output)
 
 	// # Surface leaves an output
 	//
@@ -2064,7 +2128,7 @@ type SurfaceListener interface {
 	// has been sent, and the compositor might expect new surface content
 	// updates even if no enter event has been sent. The frame event should be
 	// used instead.
-	Leave(output Output)
+	Leave func(data any, output Output)
 
 	// # Preferred buffer scale for the surface
 	//
@@ -2080,7 +2144,7 @@ type SurfaceListener interface {
 	// buffer.
 	//
 	// The compositor shall emit a scale value greater than 0.
-	PreferredBufferScale(factor int32)
+	PreferredBufferScale func(data any, factor int32)
 
 	// # Preferred buffer transform for the surface
 	//
@@ -2093,7 +2157,10 @@ type SurfaceListener interface {
 	// Applying this transformation to the surface buffer contents and using
 	// wl_surface.set_buffer_transform might allow the compositor to use the
 	// surface buffer more efficiently.
-	PreferredBufferTransform(transform OutputTransform)
+	PreferredBufferTransform func(data any, transform OutputTransform)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -2110,8 +2177,8 @@ func errorStrSurface(code uint32) string {
 
 // SetListener sets the event listener for the Surface. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Surface) SetListener(listener SurfaceListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Surface) SetListener(listener SurfaceListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # wl_surface error values
@@ -2139,38 +2206,62 @@ func (v SurfaceError) String() string {
 }
 
 func dispatchSurfaceEnter(O Object, M Message) error {
+	F := O.GetListener().(SurfaceListener).Enter
+	if F == nil {
+		return fmt.Errorf("Surface.Enter has nil callback")
+	}
+
 	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SurfaceListener).Enter(Output(output))
+
+	F(O.GetData(), Output(output))
 	return nil
 }
 
 func dispatchSurfaceLeave(O Object, M Message) error {
+	F := O.GetListener().(SurfaceListener).Leave
+	if F == nil {
+		return fmt.Errorf("Surface.Leave has nil callback")
+	}
+
 	output, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SurfaceListener).Leave(Output(output))
+
+	F(O.GetData(), Output(output))
 	return nil
 }
 
 func dispatchSurfacePreferredBufferScale(O Object, M Message) error {
+	F := O.GetListener().(SurfaceListener).PreferredBufferScale
+	if F == nil {
+		return fmt.Errorf("Surface.PreferredBufferScale has nil callback")
+	}
+
 	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SurfaceListener).PreferredBufferScale(factor)
+
+	F(O.GetData(), factor)
 	return nil
 }
 
 func dispatchSurfacePreferredBufferTransform(O Object, M Message) error {
+	F := O.GetListener().(SurfaceListener).PreferredBufferTransform
+	if F == nil {
+		return fmt.Errorf("Surface.PreferredBufferTransform has nil callback")
+	}
+
 	transform, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SurfaceListener).PreferredBufferTransform(OutputTransform(transform))
+
+	F(O.GetData(), OutputTransform(transform))
 	return nil
 }
 
@@ -2582,16 +2673,7 @@ func (S *Surface) Offset(x int32, y int32) {
 // maintains a keyboard focus and a pointer focus.
 type Seat Object
 
-type SeatListenerBase struct{ _ struct{} }
-
-func (*SeatListenerBase) private_Seat()                            {}
-func (*SeatListenerBase) Capabilities(capabilities SeatCapability) {}
-func (*SeatListenerBase) Name(name string)                         {}
-
-type SeatListener interface {
-	// Private. Enforces embedding of SeatListenerBase for backwards compatibility.
-	private_Seat()
-
+type SeatListener struct {
 	// # Seat capabilities changed
 	//
 	// This is emitted whenever a seat gains or loses the pointer,
@@ -2618,7 +2700,7 @@ type SeatListener interface {
 	//
 	// The above behavior also applies to wl_keyboard and wl_touch with the
 	// keyboard and touch capabilities, respectively.
-	Capabilities(capabilities SeatCapability)
+	Capabilities func(data any, capabilities SeatCapability)
 
 	// # Unique identifier for this seat
 	//
@@ -2638,7 +2720,10 @@ type SeatListener interface {
 	//
 	// Compositors may re-use the same seat name if the wl_seat global is
 	// destroyed and re-created later.
-	Name(name string)
+	Name func(data any, name string)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -2655,8 +2740,8 @@ func errorStrSeat(code uint32) string {
 
 // SetListener sets the event listener for the Seat. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Seat) SetListener(listener SeatListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Seat) SetListener(listener SeatListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # Seat capability bitmask
@@ -2696,20 +2781,32 @@ func (v SeatError) String() string {
 }
 
 func dispatchSeatCapabilities(O Object, M Message) error {
+	F := O.GetListener().(SeatListener).Capabilities
+	if F == nil {
+		return fmt.Errorf("Seat.Capabilities has nil callback")
+	}
+
 	capabilities, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SeatListener).Capabilities(SeatCapability(capabilities))
+
+	F(O.GetData(), SeatCapability(capabilities))
 	return nil
 }
 
 func dispatchSeatName(O Object, M Message) error {
+	F := O.GetListener().(SeatListener).Name
+	if F == nil {
+		return fmt.Errorf("Seat.Name has nil callback")
+	}
+
 	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(SeatListener).Name(name)
+
+	F(O.GetData(), name)
 	return nil
 }
 
@@ -2794,28 +2891,7 @@ func (S *Seat) Release() {
 // and scrolling.
 type Pointer Object
 
-type PointerListenerBase struct{ _ struct{} }
-
-func (*PointerListenerBase) private_Pointer() {}
-func (*PointerListenerBase) Enter(serial uint32, surface Surface, surfaceX float64, surfaceY float64) {
-}
-func (*PointerListenerBase) Leave(serial uint32, surface Surface)                   {}
-func (*PointerListenerBase) Motion(time uint32, surfaceX float64, surfaceY float64) {}
-func (*PointerListenerBase) Button(serial uint32, time uint32, button uint32, state PointerButtonState) {
-}
-func (*PointerListenerBase) Axis(time uint32, axis PointerAxis, value float64) {}
-func (*PointerListenerBase) Frame()                                            {}
-func (*PointerListenerBase) AxisSource(axisSource PointerAxisSource)           {}
-func (*PointerListenerBase) AxisStop(time uint32, axis PointerAxis)            {}
-func (*PointerListenerBase) AxisDiscrete(axis PointerAxis, discrete int32)     {}
-func (*PointerListenerBase) AxisValue120(axis PointerAxis, value120 int32)     {}
-func (*PointerListenerBase) AxisRelativeDirection(axis PointerAxis, direction PointerAxisRelativeDirection) {
-}
-
-type PointerListener interface {
-	// Private. Enforces embedding of PointerListenerBase for backwards compatibility.
-	private_Pointer()
-
+type PointerListener struct {
 	// # Enter event
 	//
 	// Notification that this seat's pointer is focused on a certain
@@ -2824,7 +2900,7 @@ type PointerListener interface {
 	// When a seat's focus enters a surface, the pointer image
 	// is undefined and a client should respond to this event by setting
 	// an appropriate pointer image with the set_cursor request.
-	Enter(serial uint32, surface Surface, surfaceX float64, surfaceY float64)
+	Enter func(data any, serial uint32, surface Surface, surfaceX float64, surfaceY float64)
 
 	// # Leave event
 	//
@@ -2833,14 +2909,14 @@ type PointerListener interface {
 	//
 	// The leave notification is sent before the enter notification
 	// for the new focus.
-	Leave(serial uint32, surface Surface)
+	Leave func(data any, serial uint32, surface Surface)
 
 	// # Pointer motion event
 	//
 	// Notification of pointer location change. The arguments
 	// surface_x and surface_y are the location relative to the
 	// focused surface.
-	Motion(time uint32, surfaceX float64, surfaceY float64)
+	Motion func(data any, time uint32, surfaceX float64, surfaceY float64)
 
 	// # Pointer button event
 	//
@@ -2858,7 +2934,7 @@ type PointerListener interface {
 	// kernel's event code list. All other button codes above 0xFFFF are
 	// currently undefined but may be used in future versions of this
 	// protocol.
-	Button(serial uint32, time uint32, button uint32, state PointerButtonState)
+	Button func(data any, serial uint32, time uint32, button uint32, state PointerButtonState)
 
 	// # Axis event
 	//
@@ -2878,7 +2954,7 @@ type PointerListener interface {
 	//
 	// When applicable, a client can transform its content relative to the
 	// scroll distance.
-	Axis(time uint32, axis PointerAxis, value float64)
+	Axis func(data any, time uint32, axis PointerAxis, value float64)
 
 	// # End of a pointer event sequence
 	//
@@ -2916,7 +2992,7 @@ type PointerListener interface {
 	// Compositor-specific policies may require the wl_pointer.leave and
 	// wl_pointer.enter event being split across multiple wl_pointer.frame
 	// groups.
-	Frame()
+	Frame func(data any)
 
 	// # Axis source event
 	//
@@ -2945,7 +3021,7 @@ type PointerListener interface {
 	//
 	// The order of wl_pointer.axis_discrete and wl_pointer.axis_source is
 	// not guaranteed.
-	AxisSource(axisSource PointerAxisSource)
+	AxisSource func(data any, axisSource PointerAxisSource)
 
 	// # Axis stop event
 	//
@@ -2963,7 +3039,7 @@ type PointerListener interface {
 	// The timestamp is to be interpreted identical to the timestamp in the
 	// wl_pointer.axis event. The timestamp value may be the same as a
 	// preceding wl_pointer.axis event.
-	AxisStop(time uint32, axis PointerAxis)
+	AxisStop func(data any, time uint32, axis PointerAxis)
 
 	// # Axis click event
 	//
@@ -2999,7 +3075,7 @@ type PointerListener interface {
 	// not guaranteed.
 	//
 	// Deprecated: This item was deprecated in version 8.
-	AxisDiscrete(axis PointerAxis, discrete int32)
+	AxisDiscrete func(data any, axis PointerAxis, discrete int32)
 
 	// # Axis high-resolution scroll event
 	//
@@ -3024,7 +3100,7 @@ type PointerListener interface {
 	//
 	// The order of wl_pointer.axis_value120 and wl_pointer.axis_source is
 	// not guaranteed.
-	AxisValue120(axis PointerAxis, value120 int32)
+	AxisValue120 func(data any, axis PointerAxis, value120 int32)
 
 	// # Axis relative physical direction event
 	//
@@ -3063,7 +3139,10 @@ type PointerListener interface {
 	// The order of wl_pointer.axis_relative_direction,
 	// wl_pointer.axis_discrete and wl_pointer.axis_source is not
 	// guaranteed.
-	AxisRelativeDirection(axis PointerAxis, direction PointerAxisRelativeDirection)
+	AxisRelativeDirection func(data any, axis PointerAxis, direction PointerAxisRelativeDirection)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -3080,8 +3159,8 @@ func errorStrPointer(code uint32) string {
 
 // SetListener sets the event listener for the Pointer. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Pointer) SetListener(listener PointerListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Pointer) SetListener(listener PointerListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 type PointerError int32
@@ -3205,6 +3284,11 @@ func (v PointerAxisRelativeDirection) String() string {
 }
 
 func dispatchPointerEnter(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).Enter
+	if F == nil {
+		return fmt.Errorf("Pointer.Enter has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3221,11 +3305,17 @@ func dispatchPointerEnter(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).Enter(serial, Surface(surface), surfaceX, surfaceY)
+
+	F(O.GetData(), serial, Surface(surface), surfaceX, surfaceY)
 	return nil
 }
 
 func dispatchPointerLeave(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).Leave
+	if F == nil {
+		return fmt.Errorf("Pointer.Leave has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3234,11 +3324,17 @@ func dispatchPointerLeave(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).Leave(serial, Surface(surface))
+
+	F(O.GetData(), serial, Surface(surface))
 	return nil
 }
 
 func dispatchPointerMotion(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).Motion
+	if F == nil {
+		return fmt.Errorf("Pointer.Motion has nil callback")
+	}
+
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3251,11 +3347,17 @@ func dispatchPointerMotion(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).Motion(time, surfaceX, surfaceY)
+
+	F(O.GetData(), time, surfaceX, surfaceY)
 	return nil
 }
 
 func dispatchPointerButton(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).Button
+	if F == nil {
+		return fmt.Errorf("Pointer.Button has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3272,11 +3374,17 @@ func dispatchPointerButton(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).Button(serial, time, button, PointerButtonState(state))
+
+	F(O.GetData(), serial, time, button, PointerButtonState(state))
 	return nil
 }
 
 func dispatchPointerAxis(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).Axis
+	if F == nil {
+		return fmt.Errorf("Pointer.Axis has nil callback")
+	}
+
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3289,25 +3397,42 @@ func dispatchPointerAxis(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).Axis(time, PointerAxis(axis), value)
+
+	F(O.GetData(), time, PointerAxis(axis), value)
 	return nil
 }
 
 func dispatchPointerFrame(O Object, M Message) error {
-	O.GetListener().(PointerListener).Frame()
+	F := O.GetListener().(PointerListener).Frame
+	if F == nil {
+		return fmt.Errorf("Pointer.Frame has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchPointerAxisSource(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).AxisSource
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisSource has nil callback")
+	}
+
 	axisSource, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).AxisSource(PointerAxisSource(axisSource))
+
+	F(O.GetData(), PointerAxisSource(axisSource))
 	return nil
 }
 
 func dispatchPointerAxisStop(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).AxisStop
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisStop has nil callback")
+	}
+
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3316,11 +3441,17 @@ func dispatchPointerAxisStop(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).AxisStop(time, PointerAxis(axis))
+
+	F(O.GetData(), time, PointerAxis(axis))
 	return nil
 }
 
 func dispatchPointerAxisDiscrete(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).AxisDiscrete
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisDiscrete has nil callback")
+	}
+
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3329,11 +3460,17 @@ func dispatchPointerAxisDiscrete(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).AxisDiscrete(PointerAxis(axis), discrete)
+
+	F(O.GetData(), PointerAxis(axis), discrete)
 	return nil
 }
 
 func dispatchPointerAxisValue120(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).AxisValue120
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisValue120 has nil callback")
+	}
+
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3342,11 +3479,17 @@ func dispatchPointerAxisValue120(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).AxisValue120(PointerAxis(axis), value120)
+
+	F(O.GetData(), PointerAxis(axis), value120)
 	return nil
 }
 
 func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
+	F := O.GetListener().(PointerListener).AxisRelativeDirection
+	if F == nil {
+		return fmt.Errorf("Pointer.AxisRelativeDirection has nil callback")
+	}
+
 	axis, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3355,7 +3498,8 @@ func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(PointerListener).AxisRelativeDirection(PointerAxis(axis), PointerAxisRelativeDirection(direction))
+
+	F(O.GetData(), PointerAxis(axis), PointerAxisRelativeDirection(direction))
 	return nil
 }
 
@@ -3436,21 +3580,7 @@ func (S *Pointer) Release() {
 // are empty, the active modifiers and the active group are 0.
 type Keyboard Object
 
-type KeyboardListenerBase struct{ _ struct{} }
-
-func (*KeyboardListenerBase) private_Keyboard()                                                  {}
-func (*KeyboardListenerBase) Keymap(format KeyboardKeymapFormat, fd int, size uint32)            {}
-func (*KeyboardListenerBase) Enter(serial uint32, surface Surface, keys []byte)                  {}
-func (*KeyboardListenerBase) Leave(serial uint32, surface Surface)                               {}
-func (*KeyboardListenerBase) Key(serial uint32, time uint32, key uint32, state KeyboardKeyState) {}
-func (*KeyboardListenerBase) Modifiers(serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32) {
-}
-func (*KeyboardListenerBase) RepeatInfo(rate int32, delay int32) {}
-
-type KeyboardListener interface {
-	// Private. Enforces embedding of KeyboardListenerBase for backwards compatibility.
-	private_Keyboard()
-
+type KeyboardListener struct {
 	// # Keyboard mapping
 	//
 	// This event provides a file descriptor to the client which can be
@@ -3459,7 +3589,7 @@ type KeyboardListener interface {
 	//
 	// From version 7 onwards, the fd must be mapped with MAP_PRIVATE by
 	// the recipient, as MAP_SHARED may fail.
-	Keymap(format KeyboardKeymapFormat, fd int, size uint32)
+	Keymap func(data any, format KeyboardKeymapFormat, fd int, size uint32)
 
 	// # Enter event
 	//
@@ -3473,7 +3603,7 @@ type KeyboardListener interface {
 	// the surface argument and the keys currently logically down to the keys
 	// in the keys argument. The compositor must not send this event if the
 	// wl_keyboard already had an active surface immediately before this event.
-	Enter(serial uint32, surface Surface, keys []byte)
+	Enter func(data any, serial uint32, surface Surface, keys []byte)
 
 	// # Leave event
 	//
@@ -3487,7 +3617,7 @@ type KeyboardListener interface {
 	// defaults. The compositor must not send this event if the active surface
 	// of the wl_keyboard was not equal to the surface argument immediately
 	// before this event.
-	Leave(serial uint32, surface Surface)
+	Leave func(data any, serial uint32, surface Surface)
 
 	// # Key event
 	//
@@ -3509,7 +3639,7 @@ type KeyboardListener interface {
 	// compositor must not send this event if state is pressed (resp. released)
 	// and the key was already logically down (resp. was not logically down)
 	// immediately before this event.
-	Key(serial uint32, time uint32, key uint32, state KeyboardKeyState)
+	Key func(data any, serial uint32, time uint32, key uint32, state KeyboardKeyState)
 
 	// # Modifier and group state
 	//
@@ -3526,7 +3656,7 @@ type KeyboardListener interface {
 	//
 	// In the wl_keyboard logical state, this event updates the modifiers and
 	// group.
-	Modifiers(serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32)
+	Modifiers func(data any, serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32)
 
 	// # Repeat rate and delay
 	//
@@ -3542,7 +3672,10 @@ type KeyboardListener interface {
 	// This event can be sent later on as well with a new value if necessary,
 	// so clients should continue listening for the event past the creation
 	// of wl_keyboard.
-	RepeatInfo(rate int32, delay int32)
+	RepeatInfo func(data any, rate int32, delay int32)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -3555,8 +3688,8 @@ var KeyboardInterface = Interface{
 
 // SetListener sets the event listener for the Keyboard. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Keyboard) SetListener(listener KeyboardListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Keyboard) SetListener(listener KeyboardListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # Keyboard mapping format
@@ -3603,6 +3736,11 @@ func (v KeyboardKeyState) String() string {
 }
 
 func dispatchKeyboardKeymap(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).Keymap
+	if F == nil {
+		return fmt.Errorf("Keyboard.Keymap has nil callback")
+	}
+
 	format, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3612,11 +3750,17 @@ func dispatchKeyboardKeymap(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).Keymap(KeyboardKeymapFormat(format), fd, size)
+
+	F(O.GetData(), KeyboardKeymapFormat(format), fd, size)
 	return nil
 }
 
 func dispatchKeyboardEnter(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).Enter
+	if F == nil {
+		return fmt.Errorf("Keyboard.Enter has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3629,11 +3773,17 @@ func dispatchKeyboardEnter(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).Enter(serial, Surface(surface), keys)
+
+	F(O.GetData(), serial, Surface(surface), keys)
 	return nil
 }
 
 func dispatchKeyboardLeave(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).Leave
+	if F == nil {
+		return fmt.Errorf("Keyboard.Leave has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3642,11 +3792,17 @@ func dispatchKeyboardLeave(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).Leave(serial, Surface(surface))
+
+	F(O.GetData(), serial, Surface(surface))
 	return nil
 }
 
 func dispatchKeyboardKey(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).Key
+	if F == nil {
+		return fmt.Errorf("Keyboard.Key has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3663,11 +3819,17 @@ func dispatchKeyboardKey(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).Key(serial, time, key, KeyboardKeyState(state))
+
+	F(O.GetData(), serial, time, key, KeyboardKeyState(state))
 	return nil
 }
 
 func dispatchKeyboardModifiers(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).Modifiers
+	if F == nil {
+		return fmt.Errorf("Keyboard.Modifiers has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3688,11 +3850,17 @@ func dispatchKeyboardModifiers(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).Modifiers(serial, modsDepressed, modsLatched, modsLocked, group)
+
+	F(O.GetData(), serial, modsDepressed, modsLatched, modsLocked, group)
 	return nil
 }
 
 func dispatchKeyboardRepeatInfo(O Object, M Message) error {
+	F := O.GetListener().(KeyboardListener).RepeatInfo
+	if F == nil {
+		return fmt.Errorf("Keyboard.RepeatInfo has nil callback")
+	}
+
 	rate, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -3701,7 +3869,8 @@ func dispatchKeyboardRepeatInfo(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(KeyboardListener).RepeatInfo(rate, delay)
+
+	F(O.GetData(), rate, delay)
 	return nil
 }
 
@@ -3726,41 +3895,26 @@ func (S *Keyboard) Release() {
 // contact point can be identified by the ID of the sequence.
 type Touch Object
 
-type TouchListenerBase struct{ _ struct{} }
-
-func (*TouchListenerBase) private_Touch() {}
-func (*TouchListenerBase) Down(serial uint32, time uint32, surface Surface, id int32, x float64, y float64) {
-}
-func (*TouchListenerBase) Up(serial uint32, time uint32, id int32)            {}
-func (*TouchListenerBase) Motion(time uint32, id int32, x float64, y float64) {}
-func (*TouchListenerBase) Frame()                                             {}
-func (*TouchListenerBase) Cancel()                                            {}
-func (*TouchListenerBase) Shape(id int32, major float64, minor float64)       {}
-func (*TouchListenerBase) Orientation(id int32, orientation float64)          {}
-
-type TouchListener interface {
-	// Private. Enforces embedding of TouchListenerBase for backwards compatibility.
-	private_Touch()
-
+type TouchListener struct {
 	// # Touch down event and beginning of a touch sequence
 	//
 	// A new touch point has appeared on the surface. This touch point is
 	// assigned a unique ID. Future events from this touch point reference
 	// this ID. The ID ceases to be valid after a touch up event and may be
 	// reused in the future.
-	Down(serial uint32, time uint32, surface Surface, id int32, x float64, y float64)
+	Down func(data any, serial uint32, time uint32, surface Surface, id int32, x float64, y float64)
 
 	// # End of a touch event sequence
 	//
 	// The touch point has disappeared. No further events will be sent for
 	// this touch point and the touch point's ID is released and may be
 	// reused in a future touch down event.
-	Up(serial uint32, time uint32, id int32)
+	Up func(data any, serial uint32, time uint32, id int32)
 
 	// # Update of touch point coordinates
 	//
 	// A touch point has changed coordinates.
-	Motion(time uint32, id int32, x float64, y float64)
+	Motion func(data any, time uint32, id int32, x float64, y float64)
 
 	// # End of touch frame event
 	//
@@ -3772,7 +3926,7 @@ type TouchListener interface {
 	// guarantee is provided about the set of events within a frame. A client
 	// must assume that any state not updated in a frame is unchanged from the
 	// previously known state.
-	Frame()
+	Frame func(data any)
 
 	// # Touch session cancelled
 	//
@@ -3784,7 +3938,7 @@ type TouchListener interface {
 	// this surface may reuse the touch point ID.
 	//
 	// No frame event is required after the cancel event.
-	Cancel()
+	Cancel func(data any)
 
 	// # Update shape of touch point
 	//
@@ -3813,7 +3967,7 @@ type TouchListener interface {
 	// This event is only sent by the compositor if the touch device supports
 	// shape reports. The client has to make reasonable assumptions about the
 	// shape if it did not receive this event.
-	Shape(id int32, major float64, minor float64)
+	Shape func(data any, id int32, major float64, minor float64)
 
 	// # Update orientation of touch point
 	//
@@ -3840,7 +3994,10 @@ type TouchListener interface {
 	//
 	// This event is only sent by the compositor if the touch device supports
 	// orientation reports.
-	Orientation(id int32, orientation float64)
+	Orientation func(data any, id int32, orientation float64)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -3853,11 +4010,16 @@ var TouchInterface = Interface{
 
 // SetListener sets the event listener for the Touch. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Touch) SetListener(listener TouchListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Touch) SetListener(listener TouchListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 func dispatchTouchDown(O Object, M Message) error {
+	F := O.GetListener().(TouchListener).Down
+	if F == nil {
+		return fmt.Errorf("Touch.Down has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3882,11 +4044,17 @@ func dispatchTouchDown(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(TouchListener).Down(serial, time, Surface(surface), id, x, y)
+
+	F(O.GetData(), serial, time, Surface(surface), id, x, y)
 	return nil
 }
 
 func dispatchTouchUp(O Object, M Message) error {
+	F := O.GetListener().(TouchListener).Up
+	if F == nil {
+		return fmt.Errorf("Touch.Up has nil callback")
+	}
+
 	serial, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3899,11 +4067,17 @@ func dispatchTouchUp(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(TouchListener).Up(serial, time, id)
+
+	F(O.GetData(), serial, time, id)
 	return nil
 }
 
 func dispatchTouchMotion(O Object, M Message) error {
+	F := O.GetListener().(TouchListener).Motion
+	if F == nil {
+		return fmt.Errorf("Touch.Motion has nil callback")
+	}
+
 	time, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -3920,21 +4094,37 @@ func dispatchTouchMotion(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(TouchListener).Motion(time, id, x, y)
+
+	F(O.GetData(), time, id, x, y)
 	return nil
 }
 
 func dispatchTouchFrame(O Object, M Message) error {
-	O.GetListener().(TouchListener).Frame()
+	F := O.GetListener().(TouchListener).Frame
+	if F == nil {
+		return fmt.Errorf("Touch.Frame has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchTouchCancel(O Object, M Message) error {
-	O.GetListener().(TouchListener).Cancel()
+	F := O.GetListener().(TouchListener).Cancel
+	if F == nil {
+		return fmt.Errorf("Touch.Cancel has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchTouchShape(O Object, M Message) error {
+	F := O.GetListener().(TouchListener).Shape
+	if F == nil {
+		return fmt.Errorf("Touch.Shape has nil callback")
+	}
+
 	id, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -3947,11 +4137,17 @@ func dispatchTouchShape(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(TouchListener).Shape(id, major, minor)
+
+	F(O.GetData(), id, major, minor)
 	return nil
 }
 
 func dispatchTouchOrientation(O Object, M Message) error {
+	F := O.GetListener().(TouchListener).Orientation
+	if F == nil {
+		return fmt.Errorf("Touch.Orientation has nil callback")
+	}
+
 	id, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -3960,7 +4156,8 @@ func dispatchTouchOrientation(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(TouchListener).Orientation(id, orientation)
+
+	F(O.GetData(), id, orientation)
 	return nil
 }
 
@@ -3983,21 +4180,7 @@ func (S *Touch) Release() {
 // as global during start up, or when a monitor is hotplugged.
 type Output Object
 
-type OutputListenerBase struct{ _ struct{} }
-
-func (*OutputListenerBase) private_Output() {}
-func (*OutputListenerBase) Geometry(x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform) {
-}
-func (*OutputListenerBase) Mode(flags OutputMode, width int32, height int32, refresh int32) {}
-func (*OutputListenerBase) Done()                                                           {}
-func (*OutputListenerBase) Scale(factor int32)                                              {}
-func (*OutputListenerBase) Name(name string)                                                {}
-func (*OutputListenerBase) Description(description string)                                  {}
-
-type OutputListener interface {
-	// Private. Enforces embedding of OutputListenerBase for backwards compatibility.
-	private_Output()
-
+type OutputListener struct {
 	// # Properties of the output
 	//
 	// The geometry event describes geometric properties of the output.
@@ -4020,7 +4203,7 @@ type OutputListener interface {
 	// outputs, might fake this information. Instead of using x and y, clients
 	// should use xdg_output.logical_position. Instead of using make and model,
 	// clients should use name and description.
-	Geometry(x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform)
+	Geometry func(data any, x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make string, model string, transform OutputTransform)
 
 	// # Advertise available modes for the output
 	//
@@ -4057,7 +4240,7 @@ type OutputListener interface {
 	// Note: this information is not always meaningful for all outputs. Some
 	// compositors, such as those exposing virtual outputs, might fake the
 	// refresh rate or the size.
-	Mode(flags OutputMode, width int32, height int32, refresh int32)
+	Mode func(data any, flags OutputMode, width int32, height int32, refresh int32)
 
 	// # Sent all information about output
 	//
@@ -4066,7 +4249,7 @@ type OutputListener interface {
 	// other property changes done after that. This allows
 	// changes to the output properties to be seen as
 	// atomic, even if they happen via multiple events.
-	Done()
+	Done func(data any)
 
 	// # Output scaling properties
 	//
@@ -4088,7 +4271,7 @@ type OutputListener interface {
 	// scale to use for a surface.
 	//
 	// The scale event will be followed by a done event.
-	Scale(factor int32)
+	Scale func(data any, factor int32)
 
 	// # Name of this output
 	//
@@ -4120,7 +4303,7 @@ type OutputListener interface {
 	// same name if possible.
 	//
 	// The name event will be followed by a done event.
-	Name(name string)
+	Name func(data any, name string)
 
 	// # Human-readable description of this output
 	//
@@ -4138,7 +4321,10 @@ type OutputListener interface {
 	// not be sent at all.
 	//
 	// The description event will be followed by a done event.
-	Description(description string)
+	Description func(data any, description string)
+
+	// Unexported. Forbids unkeyed struct initialization.
+	_ struct{}
 }
 
 // Note: Do not modify this variable.
@@ -4151,8 +4337,8 @@ var OutputInterface = Interface{
 
 // SetListener sets the event listener for the Output. Overwriting an existing
 // listener is illegal and will result in a panic.
-func (o *Output) SetListener(listener OutputListener) {
-	(*Object)(o).SetListener(listener)
+func (o *Output) SetListener(listener OutputListener, data any) {
+	(*Object)(o).SetListener(listener, data)
 }
 
 // # Subpixel geometry information
@@ -4233,6 +4419,11 @@ func (v OutputMode) String() string {
 }
 
 func dispatchOutputGeometry(O Object, M Message) error {
+	F := O.GetListener().(OutputListener).Geometry
+	if F == nil {
+		return fmt.Errorf("Output.Geometry has nil callback")
+	}
+
 	x, err := M.ReadInt()
 	if err != nil {
 		return err
@@ -4265,11 +4456,17 @@ func dispatchOutputGeometry(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(OutputListener).Geometry(x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
+
+	F(O.GetData(), x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
 	return nil
 }
 
 func dispatchOutputMode(O Object, M Message) error {
+	F := O.GetListener().(OutputListener).Mode
+	if F == nil {
+		return fmt.Errorf("Output.Mode has nil callback")
+	}
+
 	flags, err := M.ReadUint()
 	if err != nil {
 		return err
@@ -4286,39 +4483,63 @@ func dispatchOutputMode(O Object, M Message) error {
 	if err != nil {
 		return err
 	}
-	O.GetListener().(OutputListener).Mode(OutputMode(flags), width, height, refresh)
+
+	F(O.GetData(), OutputMode(flags), width, height, refresh)
 	return nil
 }
 
 func dispatchOutputDone(O Object, M Message) error {
-	O.GetListener().(OutputListener).Done()
+	F := O.GetListener().(OutputListener).Done
+	if F == nil {
+		return fmt.Errorf("Output.Done has nil callback")
+	}
+
+	F(O.GetData())
 	return nil
 }
 
 func dispatchOutputScale(O Object, M Message) error {
+	F := O.GetListener().(OutputListener).Scale
+	if F == nil {
+		return fmt.Errorf("Output.Scale has nil callback")
+	}
+
 	factor, err := M.ReadInt()
 	if err != nil {
 		return err
 	}
-	O.GetListener().(OutputListener).Scale(factor)
+
+	F(O.GetData(), factor)
 	return nil
 }
 
 func dispatchOutputName(O Object, M Message) error {
+	F := O.GetListener().(OutputListener).Name
+	if F == nil {
+		return fmt.Errorf("Output.Name has nil callback")
+	}
+
 	name, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(OutputListener).Name(name)
+
+	F(O.GetData(), name)
 	return nil
 }
 
 func dispatchOutputDescription(O Object, M Message) error {
+	F := O.GetListener().(OutputListener).Description
+	if F == nil {
+		return fmt.Errorf("Output.Description has nil callback")
+	}
+
 	description, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	O.GetListener().(OutputListener).Description(description)
+
+	F(O.GetData(), description)
 	return nil
 }
 

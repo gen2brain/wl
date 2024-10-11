@@ -74,6 +74,9 @@ func (w *enumWriter) writeEntries() {
 // writeStringer writes an implementation of [fmt.Stringer] for the given
 // Wayland protocol enum.
 func (w *enumWriter) writeStringer() {
+	// All of the Stringer implementations make use of fmt.Sprintf.
+	w.ctx.importFmt = true
+
 	if w.enum.Bitfield {
 		w.writeStringerBitfield()
 		return

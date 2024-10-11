@@ -11,10 +11,12 @@ import (
 // ctx contains all shared state used during code generation for a given
 // Wayland protocol.
 type ctx struct {
-	buf     bytes.Buffer
-	proto   meta.Protocol
-	opts    genOptions
-	imports map[string]bool
+	buf   bytes.Buffer
+	proto meta.Protocol
+	opts  genOptions
+
+	imports   map[string]bool
+	importFmt bool
 }
 
 // path contains the "path" for which code is currently being generated (i.e.

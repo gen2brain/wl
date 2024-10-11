@@ -12,7 +12,6 @@ import (
 
 // TODO: Attempt to transform Wayland identifiers to qualified Go ones.
 // TODO: Use doc comment [links] to reference other Go types.
-// TODO: Only import used packages
 
 var errNewIdNoIface = errors.New("new_id without interface in arg")
 
@@ -133,6 +132,7 @@ func writeDescription(ctx *ctx, desc meta.Description, deprecatedSince ...int) {
 func writePackage(b *bytes.Buffer, ctx ctx) {
 	b.WriteString(fmt.Sprintf("package %s\n\n", ctx.opts.namespace))
 
+	// Determine which imports are needed.
 	var imports []string
 	for namespace := range ctx.imports {
 		pkg, ok := ctx.opts.imports[namespace]
@@ -142,18 +142,39 @@ func writePackage(b *bytes.Buffer, ctx ctx) {
 		imports = append(imports, pkg)
 	}
 
-	b.WriteString("import (\n")
-	b.WriteString("\"fmt\"\n")
-	b.WriteString("\"syscall\"\n\n")
-	for _, pkg := range imports {
-		if pkg == "" {
-			b.WriteByte('\n')
-		} else {
+	// Write the import statement.
+	if ctx.importFmt {
+		imports = append(imports, "fmt")
+	}
+	numImports := len(imports)
+
+	switch numImports {
+	case 0:
+		// No imports. This should never happen, since everything other than the
+		// base Wayland protocol will at least import wl.
+		return
+	case 1:
+		b.WriteString(fmt.Sprintf("import \"%s\"\n\n", imports[0]))
+	default:
+		// Split the necessary packages between the standard library and
+		// external packages so that they can be separated with a blank line.
+		var ext, std []string
+		for _, pkg := range imports {
+			if strings.Contains(pkg, ".") {
+				ext = append(ext, pkg)
+			} else {
+				std = append(std, pkg)
+			}
+		}
+
+		b.WriteString("import (\n")
+		for _, pkg := range std {
 			b.WriteString(fmt.Sprintf("\"%s\"\n", pkg))
 		}
+		b.WriteByte('\n')
+		for _, pkg := range ext {
+			b.WriteString(fmt.Sprintf("\"%s\"\n", pkg))
+		}
+		b.WriteString(")\n\n")
 	}
-	b.WriteString(")\n\n")
-
-	b.WriteString("var _ = fmt.Errorf\n")
-	b.WriteString("var _ = syscall.Close\n\n")
 }

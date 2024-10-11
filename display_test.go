@@ -48,7 +48,7 @@ func TestDisplayGlobals(t *testing.T) {
 	}
 
 	var listener = wl.RegistryListener{
-		Global: func(data any, name uint32, iface string, version uint32) {
+		Global: func(data any, self wl.Registry, name uint32, iface string, version uint32) {
 			data.(*regData).count += 1
 		},
 	}

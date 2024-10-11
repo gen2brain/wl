@@ -129,15 +129,58 @@ func (w *eventWriter) generate() {
 	}
 
 	// Call the user's event handler and close the function body.
+	w.writeDebugLogger()
 	w.writeUserCall()
 	w.writeEnd()
+}
+
+// writeDebugLogger generates code to print a debug message describing this
+// Wayland event.
+func (w *eventWriter) writeDebugLogger() {
+	w.ctx.String("\nif O.Debug() {\n")
+
+	var args []string
+	for _, arg := range w.event.Args {
+		switch arg.Type {
+		case meta.TypeUint:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("uint32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeInt:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("int32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeObject:
+			name := fmt.Sprintf("%s(%s)", w.ctx.WlIdent("Object"), camelCase(arg.Name))
+			args = append(args, name)
+		case meta.TypeNewId:
+			name := fmt.Sprintf(
+				"%s(%s)",
+				w.ctx.WlIdent("NewId"), camelCase(arg.Name),
+			)
+			args = append(args, name)
+		default:
+			args = append(args, camelCase(arg.Name))
+		}
+	}
+	w.ctx.Fmt(
+		"M.DebugEvent(O.GetDisplay(), %q, %s)\n",
+		w.event.Name,
+		strings.Join(args, ","),
+	)
+
+	w.ctx.String("}\n")
 }
 
 // writeEnd writes the end of the function body for a Wayland event dispatcher.
 // If the event is a destructor, then the target object is destroyed.
 func (w *eventWriter) writeEnd() {
 	if w.event.Type == meta.ReqDestructor {
-		w.ctx.String("O.Destroy()\n")
+		w.ctx.String("O.Destroy()\n\n")
 	}
 	w.ctx.String("return nil\n}\n\n")
 }
@@ -202,7 +245,7 @@ func (w *eventWriter) writeUserCall() {
 
 	// Write the method call.
 	w.ctx.Fmt(
-		"\nF(O.GetData(), %s)\n",
+		"F(O.GetData(), %s)\n",
 		strings.Join(args, ","),
 	)
 }

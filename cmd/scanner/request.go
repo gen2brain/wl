@@ -163,6 +163,48 @@ func (w *reqWriter) generate() {
 	w.writeEnd()
 }
 
+// writeDebugLogger generates code to print a debug message describing this
+// Wayland request.
+func (w *reqWriter) writeDebugLogger() {
+	w.ctx.String("if O.Debug() {\n")
+
+	var args []string
+	for _, arg := range w.req.Args {
+		switch arg.Type {
+		case meta.TypeUint:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("uint32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeInt:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("int32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeObject:
+			name := fmt.Sprintf("%s(%s)", w.ctx.WlIdent("Object"), camelCase(arg.Name))
+			args = append(args, name)
+		case meta.TypeNewId:
+			if arg.Interface == "" {
+				args = append(args, fmt.Sprintf("%s.Name", camelCase(arg.Name)))
+				args = append(args, fmt.Sprintf("%sVersion", camelCase(arg.Name)))
+			}
+			args = append(args, fmt.Sprintf("%s(R)", w.ctx.WlIdent("NewId")))
+		default:
+			args = append(args, camelCase(arg.Name))
+		}
+	}
+	w.ctx.Fmt(
+		"M.DebugRequest(O.GetDisplay(), %q, %s)\n",
+		w.req.Name,
+		strings.Join(args, ","),
+	)
+
+	w.ctx.String("}\n")
+}
+
 // writeEnd writes the end of the method body for the given Wayland request.
 func (w *reqWriter) writeEnd() {
 	w.ctx.Fmt(
@@ -170,8 +212,9 @@ func (w *reqWriter) writeEnd() {
 		w.opcode,
 	)
 	w.ctx.Fmt(
-		"O.Enqueue(M)\n",
+		"O.Enqueue(M)\n\n",
 	)
+	w.writeDebugLogger()
 
 	if w.req.Type == meta.ReqDestructor {
 		w.ctx.Fmt(

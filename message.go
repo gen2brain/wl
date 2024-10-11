@@ -99,6 +99,9 @@ func (m *Message) ReadString(nullable bool) (string, error) {
 // is false but m contains a null object ID, then ReadObject will return
 // [ErrNonNullable]. If no object with the given ID exists, then ReadObject will
 // return [ErrInvalidObject].
+//
+// A null object may be returned due to race conditions inherent to the Wayland
+// protocol.
 func (m *Message) ReadObject(dpy *Display, nullable bool) (Object, error) {
 	id, err := m.ReadUint()
 	if err != nil {
@@ -117,6 +120,9 @@ func (m *Message) ReadObject(dpy *Display, nullable bool) (Object, error) {
 		return Object{}, ErrInvalidObject
 	}
 	if objdata.flags.IsInert() {
+		// It is possible for a race to occur where an object has been deleted
+		// (made inert) on the client side, but the server sends an event
+		// referencing that object before acknowledging its deletion.
 		return Object{}, nil
 	}
 	return Object{objdata}, nil

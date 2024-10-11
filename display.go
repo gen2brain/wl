@@ -35,13 +35,6 @@ type msg struct {
 	fd   []int
 }
 
-// roundtripListener is used to listen for [CallbackListener.Done] events when
-// the user calls [Display.Roundtrip].
-type roundtripListener struct {
-	CallbackListenerBase
-	done bool
-}
-
 // readQueueSize contains the maximum number of data or file descriptor buffers
 // which can be waiting in the read queue channels.
 const readQueueSize = 128
@@ -268,11 +261,17 @@ func (d *Display) NewObject(iface *Interface, version uint32) Object {
 // A non-nil error return is fatal and signifies that the Display should be
 // closed.
 func (d *Display) Roundtrip() error {
-	callback := d.Sync()
-	listener := roundtripListener{}
-	callback.SetListener(&listener)
+	done := false
+	listener := CallbackListener{
+		Done: func(data any, callbackData uint32) {
+			done = true
+		},
+	}
 
-	for !listener.done {
+	callback := d.Sync()
+	callback.SetListener(listener, &done)
+
+	for !done {
 		if err := d.Flush(); err != nil {
 			return fmt.Errorf("flush: %w", err)
 		}
@@ -435,10 +434,6 @@ func (d *Display) handleError(obj Object, code uint32, msg string) error {
 		"protocol error: %s@%d: (%s) %q",
 		obj.iface.Name, obj.id, obj.iface.ErrorStr(code), msg,
 	)
-}
-
-func (l *roundtripListener) Done(data uint32) {
-	l.done = true
 }
 
 // # Display interface implementation

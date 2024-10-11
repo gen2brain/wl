@@ -7,22 +7,6 @@ import (
 	"github.com/tesselslate/wl"
 )
 
-type registryListener struct {
-	wl.RegistryListenerBase
-	t     *testing.T
-	count int
-}
-
-// Global implements wl.RegistryListener.
-func (l *registryListener) Global(name uint32, iface string, version uint32) {
-	l.count += 1
-}
-
-// GlobalRemove implements wl.RegistryListener.
-func (l *registryListener) GlobalRemove(name uint32) {
-	// No-op.
-}
-
 // BenchmarkRoundtrip tests the speed of display roundtrips. To be clear: this
 // is not a good benchmark, since it depends on e.g. the scheduler and the
 // user's compositor.
@@ -58,20 +42,31 @@ func TestNewDisplay(t *testing.T) {
 // TestDisplayGlobals opens a new Wayland connection, creates a registry,
 // and checks that at least one global exists.
 func TestDisplayGlobals(t *testing.T) {
+	type regData struct {
+		t     *testing.T
+		count int
+	}
+
+	var listener = wl.RegistryListener{
+		Global: func(data any, name uint32, iface string, version uint32) {
+			data.(*regData).count += 1
+		},
+	}
+
 	dpy, err := wl.NewDisplay("")
 	if err != nil {
 		t.Fatal(fmt.Errorf("open: %w", err))
 	}
 	defer dpy.Close()
 
-	listener := registryListener{wl.RegistryListenerBase{}, t, 0}
+	data := regData{}
 	registry := dpy.GetRegistry()
-	registry.SetListener(&listener)
+	registry.SetListener(listener, &data)
 	if err := dpy.Roundtrip(); err != nil {
 		t.Fatal(fmt.Errorf("roundtrip: %w", err))
 	}
 
-	if listener.count == 0 {
+	if data.count == 0 {
 		t.Fatal("expected globals")
 	}
 }

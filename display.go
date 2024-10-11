@@ -148,7 +148,7 @@ func (d *Display) Close() error {
 // full event is available.
 //
 // A non-nil error return is fatal and signifies that the Display should be
-// disposed of.
+// closed.
 func (d *Display) Dispatch() error {
 	// Process all queued data from the reader.
 	for {
@@ -192,7 +192,7 @@ func (d *Display) Dispatch() error {
 // Flush writes any queued messages to the Wayland socket.
 //
 // A non-nil error return is fatal and signifies that the Display should be
-// disposed of.
+// closed.
 func (d *Display) Flush() error {
 	// Stack-allocated buffers for writing to the Wayland connection
 	var (
@@ -264,7 +264,7 @@ func (d *Display) NewObject(iface *Interface, version uint32) Object {
 // has processed all previous requests.
 //
 // A non-nil error return is fatal and signifies that the Display should be
-// disposed of.
+// closed.
 func (d *Display) Roundtrip() error {
 	callback := d.Sync()
 	listener := roundtripListener{}

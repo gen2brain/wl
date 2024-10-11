@@ -145,7 +145,7 @@ func removeCommonIndentation(block string) []string {
 	n := 0
 
 outer:
-	for n = 0; true; n += 1 {
+	for n = 0; len(lines) > 0; n += 1 {
 		for _, line := range lines {
 			if len(line) == 0 {
 				// Blank line. Skip.

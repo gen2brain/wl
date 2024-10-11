@@ -102,8 +102,9 @@ func (w *ifaceWriter) dispatchArray() string {
 	}
 
 	return fmt.Sprintf(
-		"[]%s{%s}",
-		w.ctx.WlIdent("DispatchFunc"),
+		"[]func(%s, %s) error{%s}",
+		w.ctx.WlIdent("Object"),
+		w.ctx.WlIdent("Message"),
 		strings.Join(dispatchers, ","),
 	)
 }

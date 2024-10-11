@@ -10,9 +10,6 @@ import (
 	"github.com/tesselslate/wl/meta"
 )
 
-// TODO: Attempt to transform Wayland identifiers to qualified Go ones.
-// TODO: Use doc comment [links] to reference other Go types.
-
 var errNewIdNoIface = errors.New("new_id without interface in arg")
 
 // generate attempts to generate formatted Go source code for the given Wayland

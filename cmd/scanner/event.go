@@ -21,6 +21,10 @@ type eventWriter struct {
 // Events with a new_id argument without an attached interface are not supported
 // and will cause code generation to terminate.
 func (w *eventWriter) Generate() {
+	// Package fmt is required by the event dispatcher function to return an
+	// error if the user did not provide a callback function.
+	w.ctx.importFmt = true
+
 	if len(w.event.Args) == 0 {
 		w.generateEmpty()
 		return
@@ -48,16 +52,8 @@ func (w *eventWriter) generateEmpty() {
 		w.ctx.WlIdent("Message"),
 	)
 
-	// Retrieve the user's event listener function at the start of the function
-	// and ensure that it is non-nil.
-	w.writeFuncCheck()
-
-	// Call the user's listener and close the method body.
-	w.ctx.Fmt(
-		"R := F(O.GetData(), %s(O))\n",
-		ifaceName,
-	)
-	w.writeEnd()
+	// Call the user's callback function and close the method body.
+	w.writeEnd(nil)
 }
 
 // generate writes code to unmarshal the given Wayland event.
@@ -73,10 +69,6 @@ func (w *eventWriter) generate() {
 		w.ctx.WlIdent("Object"),
 		w.ctx.WlIdent("Message"),
 	)
-
-	// Retrieve the user's event listener function at the start of the function
-	// and ensure that it is non-nil.
-	w.writeFuncCheck()
 
 	// Extract the arguments from the message buffer.
 	for _, arg := range w.event.Args {
@@ -132,82 +124,12 @@ func (w *eventWriter) generate() {
 	}
 
 	// Call the user's event handler and close the function body.
-	w.writeDebugLogger()
-	w.writeUserCall()
-	w.writeEnd()
+	w.writeEnd(w.getUserCallArgs())
 }
 
-// writeDebugLogger generates code to print a debug message describing this
-// Wayland event.
-func (w *eventWriter) writeDebugLogger() {
-	w.ctx.String("\nif O.Debug() {\n")
-
-	var args []string
-	for _, arg := range w.event.Args {
-		switch arg.Type {
-		case meta.TypeUint:
-			if arg.Enum == "" {
-				args = append(args, camelCase(arg.Name))
-			} else {
-				args = append(args, fmt.Sprintf("uint32(%s)", camelCase(arg.Name)))
-			}
-		case meta.TypeInt:
-			if arg.Enum == "" {
-				args = append(args, camelCase(arg.Name))
-			} else {
-				args = append(args, fmt.Sprintf("int32(%s)", camelCase(arg.Name)))
-			}
-		case meta.TypeObject:
-			name := fmt.Sprintf("%s(%s)", w.ctx.WlIdent("Object"), camelCase(arg.Name))
-			args = append(args, name)
-		case meta.TypeNewId:
-			name := fmt.Sprintf(
-				"%s(%s)",
-				w.ctx.WlIdent("NewId"), camelCase(arg.Name),
-			)
-			args = append(args, name)
-		default:
-			args = append(args, camelCase(arg.Name))
-		}
-	}
-	w.ctx.Fmt(
-		"M.DebugEvent(O.GetDisplay(), %q, %s)\n",
-		w.event.Name,
-		strings.Join(args, ","),
-	)
-
-	w.ctx.String("}\n")
-}
-
-// writeEnd writes the end of the function body for a Wayland event dispatcher.
-// If the event is a destructor, then the target object is destroyed.
-func (w *eventWriter) writeEnd() {
-	if w.event.Type == meta.ReqDestructor {
-		w.ctx.String("O.Destroy()\n\n")
-	}
-	w.ctx.String("return R\n}\n\n")
-}
-
-// writeFuncCheck generates code to retrieve the function pointer for this event
-// and ensure that it is non-nil.
-func (w *eventWriter) writeFuncCheck() {
-	w.ctx.importFmt = true
-
-	w.ctx.Fmt(
-		"F := O.GetListener().(%sListener).%s\n",
-		pascalCase(w.iface.Name),
-		pascalCase(w.event.Name),
-	)
-	w.ctx.Fmt(
-		"if F == nil { return fmt.Errorf(\"%s.%s has nil callback\") }\n\n",
-		pascalCase(w.iface.Name),
-		pascalCase(w.event.Name),
-	)
-}
-
-// writeUserCall generates code to call the user's event handler for the given
-// event.
-func (w *eventWriter) writeUserCall() {
+// getUserCallArgs returns a list of arguments to pass to the user's event
+// callback.
+func (w *eventWriter) getUserCallArgs() []string {
 	// Write each argument. Some arguments will need to be casted to a different
 	// type.
 	args := make([]string, 0, len(w.event.Args))
@@ -248,10 +170,92 @@ func (w *eventWriter) writeUserCall() {
 		}
 	}
 
-	// Write the method call.
+	return args
+}
+
+// writeDebugLogger generates code to print a debug message describing this
+// Wayland event.
+func (w *eventWriter) writeDebugLogger(discarded bool) {
+	var args []string
+	for _, arg := range w.event.Args {
+		switch arg.Type {
+		case meta.TypeUint:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("uint32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeInt:
+			if arg.Enum == "" {
+				args = append(args, camelCase(arg.Name))
+			} else {
+				args = append(args, fmt.Sprintf("int32(%s)", camelCase(arg.Name)))
+			}
+		case meta.TypeObject:
+			name := fmt.Sprintf("%s(%s)", w.ctx.WlIdent("Object"), camelCase(arg.Name))
+			args = append(args, name)
+		case meta.TypeNewId:
+			name := fmt.Sprintf(
+				"%s(%s)",
+				w.ctx.WlIdent("NewId"), camelCase(arg.Name),
+			)
+			args = append(args, name)
+		default:
+			args = append(args, camelCase(arg.Name))
+		}
+	}
 	w.ctx.Fmt(
-		"R := F(O.GetData(), %s(O), %s)\n",
-		pascalCase(w.iface.Name),
+		"M.DebugEvent(O.GetDisplay(), %t, %q, %s)\n",
+		discarded,
+		w.event.Name,
 		strings.Join(args, ","),
 	)
+}
+
+// writeEnd writes the end of the function body for a Wayland event dispatcher.
+// If the event is a destructor, then the target object is destroyed.
+func (w *eventWriter) writeEnd(args []string) {
+	ifaceName := pascalCase(w.iface.Name)
+	eventName := pascalCase(w.event.Name)
+
+	// Attempt to retrieve the listener for this object. If the user has not
+	// provided a listener, log the event as discarded (if needed) and return.
+	w.ctx.Fmt(
+		"\nL, K := O.GetListener().(%sListener)\n",
+		ifaceName,
+	)
+	w.ctx.String("if !K && O.Debug() {\n")
+	w.writeDebugLogger(true)
+	w.ctx.String("return nil }\n\n")
+
+	// Attempt to retrieve the function pointer for this event callback. If it
+	// is nil, return an error.
+	w.ctx.Fmt(
+		"F := L.%s\n",
+		eventName,
+	)
+	w.ctx.Fmt(
+		"if F == nil { return fmt.Errorf(\"%s.%s has nil callback\") }\n",
+		ifaceName,
+		eventName,
+	)
+
+	// Call the user's listener and close the method body.
+	w.ctx.String("if O.Debug() {")
+	w.writeDebugLogger(false)
+	w.ctx.String("}\n\n")
+
+	args = append([]string{
+		"O.GetData()",
+		fmt.Sprintf("%s(O)", ifaceName),
+	}, args...)
+	w.ctx.Fmt(
+		"R := F(%s)\n",
+		strings.Join(args, ","),
+	)
+
+	if w.event.Type == meta.ReqDestructor {
+		w.ctx.String("O.Destroy()\n\n")
+	}
+	w.ctx.String("return R\n}\n\n")
 }

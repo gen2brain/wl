@@ -450,7 +450,7 @@ func (l *roundtripListener) Done(data uint32) {
 // Note: Do not modify this variable.
 var DisplayInterface = Interface{
 	ErrorStr: errorStrDisplay,
-	Dispatch: []DispatchFunc{dispatchDisplayError, dispatchDisplayDeleteId},
+	Dispatch: []func(Object, Message) error{dispatchDisplayError, dispatchDisplayDeleteId},
 	NumFd:    []int{0, 0},
 	Name:     "wl_display",
 }

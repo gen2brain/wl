@@ -1,19 +1,11 @@
 package wl
 
-// DispatchFunc is the function pointer type used for dispatching events on
-// Wayland protocol objects.
-type DispatchFunc func(Object, Message) error
-
-// ErrorStrFunc is the function pointer used to turn an error code for the
-// given protocol interface into a string.
-type ErrorStrFunc func(uint32) string
-
 // Interface contains the description of a single Wayland protocol interface.
 type Interface struct {
-	NumFd    []int          // Number of file descriptors per opcode
-	Dispatch []DispatchFunc // Event unmarshallers / dispatchers
-	ErrorStr ErrorStrFunc   // Error code stringer function
-	Name     string         // Name, as it appears in the protocol XML
+	NumFd    []int                         // Number of file descriptors per opcode
+	Dispatch []func(Object, Message) error // Event unmarshallers / dispatchers
+	ErrorStr func(uint32) string           // Error code stringer function
+	Name     string                        // Name, as it appears in the protocol XML
 }
 
 // Object is the base of every Wayland protocol object.

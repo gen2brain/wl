@@ -270,8 +270,9 @@ func (d *Display) NewObject(iface *Interface, version uint32) Object {
 func (d *Display) Roundtrip() error {
 	done := false
 	listener := CallbackListener{
-		Done: func(data any, self Callback, callbackData uint32) {
+		Done: func(data any, self Callback, callbackData uint32) error {
 			done = true
+			return nil
 		},
 	}
 

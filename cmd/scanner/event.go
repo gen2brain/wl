@@ -53,7 +53,10 @@ func (w *eventWriter) generateEmpty() {
 	w.writeFuncCheck()
 
 	// Call the user's listener and close the method body.
-	w.ctx.String("F(O.GetData())\n")
+	w.ctx.Fmt(
+		"F(O.GetData(), %s(O))\n",
+		ifaceName,
+	)
 	w.writeEnd()
 }
 
@@ -247,7 +250,8 @@ func (w *eventWriter) writeUserCall() {
 
 	// Write the method call.
 	w.ctx.Fmt(
-		"F(O.GetData(), %s)\n",
+		"F(O.GetData(), %s(O), %s)\n",
+		pascalCase(w.iface.Name),
 		strings.Join(args, ","),
 	)
 }

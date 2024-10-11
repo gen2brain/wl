@@ -201,6 +201,7 @@ func (w *ifaceWriter) writeDispatcherType() {
 func (w *ifaceWriter) writeDispatcherField(path path, evt meta.Event) {
 	args := make([]string, 0, len(evt.Args))
 	args = append(args, "data any")
+	args = append(args, fmt.Sprintf("self %s", pascalCase(w.iface.Name)))
 	for _, arg := range evt.Args {
 		argName := camelCase(arg.Name)
 		argType := w.ctx.ArgType(path, w.iface, arg)

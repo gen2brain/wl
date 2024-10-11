@@ -48,12 +48,12 @@ func (w *eventWriter) generateEmpty() {
 		w.ctx.WlIdent("Message"),
 	)
 
-	// Write and close the function body.
-	w.ctx.Fmt(
-		"O.GetListener().(%sListener).%s()\n",
-		ifaceName,
-		eventName,
-	)
+	// Retrieve the user's event listener function at the start of the function
+	// and ensure that it is non-nil.
+	w.writeFuncCheck()
+
+	// Call the user's listener and close the method body.
+	w.ctx.String("F(O.GetData())\n")
 	w.writeEnd()
 }
 
@@ -70,6 +70,10 @@ func (w *eventWriter) generate() {
 		w.ctx.WlIdent("Object"),
 		w.ctx.WlIdent("Message"),
 	)
+
+	// Retrieve the user's event listener function at the start of the function
+	// and ensure that it is non-nil.
+	w.writeFuncCheck()
 
 	// Extract the arguments from the message buffer.
 	for _, arg := range w.event.Args {
@@ -138,6 +142,21 @@ func (w *eventWriter) writeEnd() {
 	w.ctx.String("return nil\n}\n\n")
 }
 
+// writeFuncCheck generates code to retrieve the function pointer for this event
+// and ensure that it is non-nil.
+func (w *eventWriter) writeFuncCheck() {
+	w.ctx.Fmt(
+		"F := O.GetListener().(%sListener).%s\n",
+		pascalCase(w.iface.Name),
+		pascalCase(w.event.Name),
+	)
+	w.ctx.Fmt(
+		"if F == nil { return fmt.Errorf(\"%s.%s has nil callback\") }\n\n",
+		pascalCase(w.iface.Name),
+		pascalCase(w.event.Name),
+	)
+}
+
 // writeUserCall generates code to call the user's event handler for the given
 // event.
 func (w *eventWriter) writeUserCall() {
@@ -183,9 +202,7 @@ func (w *eventWriter) writeUserCall() {
 
 	// Write the method call.
 	w.ctx.Fmt(
-		"O.GetListener().(%sListener).%s(%s)\n",
-		pascalCase(w.iface.Name),
-		pascalCase(w.event.Name),
+		"\nF(O.GetData(), %s)\n",
 		strings.Join(args, ","),
 	)
 }

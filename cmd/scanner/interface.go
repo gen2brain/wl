@@ -32,8 +32,7 @@ func (w *ifaceWriter) Generate() {
 	w.writeType()
 
 	if w.hasEvents {
-		w.writeDispatcherBase()
-		w.writeDispatcherIface()
+		w.writeDispatcherType()
 	}
 
 	w.writeImpl()
@@ -160,62 +159,16 @@ func (w *ifaceWriter) writeDestructor() {
 	}
 }
 
-// writeDispatcherBase writes the base struct which implements the listener
-// interface for the given Wayland protocol interface. There must be at least 1
-// event defined in the interface.
-func (w *ifaceWriter) writeDispatcherBase() {
-	// Write the struct type.
-	w.ctx.Fmt(
-		"type %sListenerBase struct { _ struct{} }\n\n",
-		pascalCase(w.iface.Name),
-	)
-
-	// Write the private listener base method for forced backwards-compat.
-	w.ctx.Fmt(
-		"func (*%[1]sListenerBase) private_%[1]s() {}\n",
-		pascalCase(w.iface.Name),
-	)
-
-	// Write a no-op method for each event in the interface.
-	for _, evt := range w.iface.Events {
-		args := make([]string, 0, len(evt.Args))
-		for _, arg := range evt.Args {
-			argName := camelCase(arg.Name)
-			argType := w.ctx.ArgType(w.path.Event(evt).Arg(arg), w.iface, arg)
-
-			args = append(args, fmt.Sprintf("%s %s", argName, argType))
-		}
-
-		w.ctx.Fmt(
-			"func (*%sListenerBase) %s(%s) {}\n",
-			pascalCase(w.iface.Name),
-			pascalCase(evt.Name),
-			strings.Join(args, ","),
-		)
-	}
-}
-
-// writeDispatcherIface writes the listener interface for the given Wayland
+// writeDispatcherType writes the listener vtable struct for the given Wayland
 // protocol interface. There must be at least 1 event defined in the interface.
-func (w *ifaceWriter) writeDispatcherIface() {
-	// Begin writing the interface type.
+func (w *ifaceWriter) writeDispatcherType() {
+	// Begin writing the dispatcher type.
 	w.ctx.Fmt(
-		"type %sListener interface {\n",
+		"type %sListener struct {\n",
 		pascalCase(w.iface.Name),
 	)
 
-	// Write a private method which forces users to embed the base listener
-	// struct to ensure backwards compatibility if/when new events are added.
-	w.ctx.Fmt(
-		"// Private. Enforces embedding of %sListenerBase for backwards compatibility.\n",
-		pascalCase(w.iface.Name),
-	)
-	w.ctx.Fmt(
-		"private_%s()\n\n",
-		pascalCase(w.iface.Name),
-	)
-
-	// Write a method for each event in the interface. If a method has a
+	// Write a function field for each event in the interface. If a field has a
 	// description comment, it should be given one line of padding above and
 	// below.
 	for op, evt := range w.iface.Events {
@@ -227,21 +180,27 @@ func (w *ifaceWriter) writeDispatcherIface() {
 			w.ctx.Byte('\n')
 		}
 		writeDescription(w.ctx, evt.Description, evt.DeprecatedSince)
-		w.writeDispatcherMethod(w.path.Event(evt), evt)
+		w.writeDispatcherField(w.path.Event(evt), evt)
 
 		if hasDesc && !last {
 			w.ctx.Byte('\n')
 		}
 	}
 
-	// Close the interface type.
+	// Write an unexported field. This prevents unkeyed initialization and
+	// forces users to write backwards-compatible code.
+	w.ctx.String("\n// Unexported. Forbids unkeyed struct initialization.\n")
+	w.ctx.String("_ struct{}\n")
+
+	// Close the dispatcher type.
 	w.ctx.String("}\n\n")
 }
 
-// writeDispatcherMethod writes the method signature for a single Wayland
-// protocol event.
-func (w *ifaceWriter) writeDispatcherMethod(path path, evt meta.Event) {
+// writeDispatcherField writes a field in a listener struct for the given
+// Wayland protocol event.
+func (w *ifaceWriter) writeDispatcherField(path path, evt meta.Event) {
 	args := make([]string, 0, len(evt.Args))
+	args = append(args, "data any")
 	for _, arg := range evt.Args {
 		argName := camelCase(arg.Name)
 		argType := w.ctx.ArgType(path, w.iface, arg)
@@ -250,7 +209,7 @@ func (w *ifaceWriter) writeDispatcherMethod(path path, evt meta.Event) {
 	}
 
 	w.ctx.Fmt(
-		"%s(%s)\n",
+		"%s func(%s)\n",
 		pascalCase(evt.Name),
 		strings.Join(args, ","),
 	)
@@ -314,8 +273,8 @@ func (w *ifaceWriter) writeSetListener() {
 	w.ctx.Fmt(
 		`// SetListener sets the event listener for the %[1]s. Overwriting an existing
         // listener is illegal and will result in a panic.
-        func (o *%[1]s) SetListener(listener %[1]sListener) {
-            (*%[2]s)(o).SetListener(listener)
+        func (o *%[1]s) SetListener(listener %[1]sListener, data any) {
+            (*%[2]s)(o).SetListener(listener, data)
         }
 
         `,

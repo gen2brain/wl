@@ -38,6 +38,7 @@ type msg struct {
 // roundtripListener is used to listen for [CallbackListener.Done] events when
 // the user calls [Display.Roundtrip].
 type roundtripListener struct {
+	CallbackListenerBase
 	done bool
 }
 

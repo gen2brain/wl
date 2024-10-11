@@ -8,6 +8,7 @@ import (
 )
 
 type registryListener struct {
+	wl.RegistryListenerBase
 	t     *testing.T
 	count int
 }
@@ -63,7 +64,7 @@ func TestDisplayGlobals(t *testing.T) {
 	}
 	defer dpy.Close()
 
-	listener := registryListener{t, 0}
+	listener := registryListener{wl.RegistryListenerBase{}, t, 0}
 	registry := dpy.GetRegistry()
 	registry.SetListener(&listener)
 	if err := dpy.Roundtrip(); err != nil {

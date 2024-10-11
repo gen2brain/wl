@@ -117,6 +117,9 @@ func dispatchRegistryGlobal(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "global", name, iface, version)
+	}
 	F(O.GetData(), name, iface, version)
 	return nil
 }
@@ -132,6 +135,9 @@ func dispatchRegistryGlobalRemove(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "global_remove", name)
+	}
 	F(O.GetData(), name)
 	return nil
 }
@@ -147,6 +153,10 @@ func (S *Registry) Bind(name uint32, id *Interface, idVersion uint32) Object {
 	R := M.WriteNewIdDynamic(O.GetDisplay(), id, idVersion)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "bind", name, id.Name, idVersion, NewId(R))
+	}
 	return R
 }
 
@@ -199,8 +209,12 @@ func dispatchCallbackDone(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "done", callbackData)
+	}
 	F(O.GetData(), callbackData)
 	O.Destroy()
+
 	return nil
 }
 
@@ -233,6 +247,10 @@ func (S *Compositor) CreateSurface() Surface {
 	R := M.WriteNewIdStatic(*O, &SurfaceInterface)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "create_surface", NewId(R))
+	}
 	return Surface(R)
 }
 
@@ -245,6 +263,10 @@ func (S *Compositor) CreateRegion() Region {
 	R := M.WriteNewIdStatic(*O, &RegionInterface)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "create_region", NewId(R))
+	}
 	return Region(R)
 }
 
@@ -291,6 +313,10 @@ func (S *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride i
 	M.WriteUint(uint32(format))
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "create_buffer", NewId(R), offset, width, height, stride, uint32(format))
+	}
 	return Buffer(R)
 }
 
@@ -306,6 +332,10 @@ func (S *ShmPool) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -327,6 +357,10 @@ func (S *ShmPool) Resize(size int32) {
 	M.WriteInt(size)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "resize", size)
+	}
 }
 
 // # Shared memory support
@@ -558,6 +592,9 @@ func dispatchShmFormat(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "format", uint32(format))
+	}
 	F(O.GetData(), ShmFormat(format))
 	return nil
 }
@@ -577,6 +614,10 @@ func (S *Shm) CreatePool(fd int, size int32) ShmPool {
 	M.WriteInt(size)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "create_pool", NewId(R), fd, size)
+	}
 	return ShmPool(R)
 }
 
@@ -591,6 +632,10 @@ func (S *Shm) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -669,6 +714,10 @@ func (S *Buffer) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -789,6 +838,9 @@ func dispatchDataOfferOffer(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "offer", mimeType)
+	}
 	F(O.GetData(), mimeType)
 	return nil
 }
@@ -804,6 +856,9 @@ func dispatchDataOfferSourceActions(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "source_actions", uint32(sourceActions))
+	}
 	F(O.GetData(), DataDeviceManagerDndAction(sourceActions))
 	return nil
 }
@@ -819,6 +874,9 @@ func dispatchDataOfferAction(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
+	}
 	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
@@ -846,6 +904,10 @@ func (S *DataOffer) Accept(serial uint32, mimeType string) {
 	M.WriteString(mimeType, true)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "accept", serial, mimeType)
+	}
 }
 
 // # Request that the data is transferred
@@ -872,6 +934,10 @@ func (S *DataOffer) Receive(mimeType string, fd int) {
 	M.WriteFd(fd)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "receive", mimeType, fd)
+	}
 }
 
 // # Destroy data offer
@@ -882,6 +948,10 @@ func (S *DataOffer) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -906,6 +976,10 @@ func (S *DataOffer) Finish() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 3)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "finish")
+	}
 }
 
 // # Set the available/preferred drag-and-drop actions
@@ -948,6 +1022,10 @@ func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredA
 	M.WriteUint(uint32(preferredAction))
 	M.WriteHeader(O.GetId(), 4)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_actions", uint32(dndActions), uint32(preferredAction))
+	}
 }
 
 // # Offer to transfer data
@@ -1101,6 +1179,9 @@ func dispatchDataSourceTarget(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "target", mimeType)
+	}
 	F(O.GetData(), mimeType)
 	return nil
 }
@@ -1117,6 +1198,9 @@ func dispatchDataSourceSend(O Object, M Message) error {
 	}
 	fd := M.ReadFd()
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "send", mimeType, fd)
+	}
 	F(O.GetData(), mimeType, fd)
 	return nil
 }
@@ -1162,6 +1246,9 @@ func dispatchDataSourceAction(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "action", uint32(dndAction))
+	}
 	F(O.GetData(), DataDeviceManagerDndAction(dndAction))
 	return nil
 }
@@ -1177,6 +1264,10 @@ func (S *DataSource) Offer(mimeType string) {
 	M.WriteString(mimeType, false)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "offer", mimeType)
+	}
 }
 
 // # Destroy the data source
@@ -1187,6 +1278,10 @@ func (S *DataSource) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -1211,6 +1306,10 @@ func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
 	M.WriteUint(uint32(dndActions))
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_actions", uint32(dndActions))
+	}
 }
 
 // # Data transfer device
@@ -1341,6 +1440,9 @@ func dispatchDataDeviceDataOffer(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "data_offer", NewId(id))
+	}
 	F(O.GetData(), DataOffer(id))
 	return nil
 }
@@ -1372,6 +1474,9 @@ func dispatchDataDeviceEnter(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), x, y, Object(id))
+	}
 	F(O.GetData(), serial, Surface(surface), x, y, DataOffer(id))
 	return nil
 }
@@ -1405,6 +1510,9 @@ func dispatchDataDeviceMotion(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "motion", time, x, y)
+	}
 	F(O.GetData(), time, x, y)
 	return nil
 }
@@ -1430,6 +1538,9 @@ func dispatchDataDeviceSelection(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "selection", Object(id))
+	}
 	F(O.GetData(), DataOffer(id))
 	return nil
 }
@@ -1474,6 +1585,10 @@ func (S *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, 
 	M.WriteUint(serial)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "start_drag", Object(source), Object(origin), Object(icon), serial)
+	}
 }
 
 // # Copy data to the selection
@@ -1493,6 +1608,10 @@ func (S *DataDevice) SetSelection(source DataSource, serial uint32) {
 	M.WriteUint(serial)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_selection", Object(source), serial)
+	}
 }
 
 // # Destroy data device
@@ -1503,6 +1622,10 @@ func (S *DataDevice) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -1580,6 +1703,10 @@ func (S *DataDeviceManager) CreateDataSource() DataSource {
 	R := M.WriteNewIdStatic(*O, &DataSourceInterface)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "create_data_source", NewId(R))
+	}
 	return DataSource(R)
 }
 
@@ -1593,6 +1720,10 @@ func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 	M.WriteObject(Object(seat), false)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_data_device", NewId(R), Object(seat))
+	}
 	return DataDevice(R)
 }
 
@@ -1657,6 +1788,10 @@ func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
 	M.WriteObject(Object(surface), false)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_shell_surface", NewId(R), Object(surface))
+	}
 	return ShellSurface(R)
 }
 
@@ -1807,6 +1942,9 @@ func dispatchShellSurfacePing(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "ping", serial)
+	}
 	F(O.GetData(), serial)
 	return nil
 }
@@ -1830,6 +1968,9 @@ func dispatchShellSurfaceConfigure(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "configure", uint32(edges), width, height)
+	}
 	F(O.GetData(), ShellSurfaceResize(edges), width, height)
 	return nil
 }
@@ -1854,6 +1995,10 @@ func (S *ShellSurface) Pong(serial uint32) {
 	M.WriteUint(serial)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "pong", serial)
+	}
 }
 
 // # Start an interactive move
@@ -1870,6 +2015,10 @@ func (S *ShellSurface) Move(seat Seat, serial uint32) {
 	M.WriteUint(serial)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "move", Object(seat), serial)
+	}
 }
 
 // # Start an interactive resize
@@ -1887,6 +2036,10 @@ func (S *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize
 	M.WriteUint(uint32(edges))
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "resize", Object(seat), serial, uint32(edges))
+	}
 }
 
 // # Make the surface a toplevel surface
@@ -1899,6 +2052,10 @@ func (S *ShellSurface) SetToplevel() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 3)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_toplevel")
+	}
 }
 
 // # Make the surface a transient surface
@@ -1919,6 +2076,10 @@ func (S *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags Shel
 	M.WriteUint(uint32(flags))
 	M.WriteHeader(O.GetId(), 4)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_transient", Object(parent), x, y, uint32(flags))
+	}
 }
 
 // # Make the surface a fullscreen surface
@@ -1964,6 +2125,10 @@ func (S *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framer
 	M.WriteObject(Object(output), true)
 	M.WriteHeader(O.GetId(), 5)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_fullscreen", uint32(method), framerate, Object(output))
+	}
 }
 
 // # Make the surface a popup surface
@@ -1998,6 +2163,10 @@ func (S *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int3
 	M.WriteUint(uint32(flags))
 	M.WriteHeader(O.GetId(), 6)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_popup", Object(seat), serial, Object(parent), x, y, uint32(flags))
+	}
 }
 
 // # Make the surface a maximized surface
@@ -2026,6 +2195,10 @@ func (S *ShellSurface) SetMaximized(output Output) {
 	M.WriteObject(Object(output), true)
 	M.WriteHeader(O.GetId(), 7)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_maximized", Object(output))
+	}
 }
 
 // # Set surface title
@@ -2043,6 +2216,10 @@ func (S *ShellSurface) SetTitle(title string) {
 	M.WriteString(title, false)
 	M.WriteHeader(O.GetId(), 8)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_title", title)
+	}
 }
 
 // # Set surface class
@@ -2059,6 +2236,10 @@ func (S *ShellSurface) SetClass(class string) {
 	M.WriteString(class, false)
 	M.WriteHeader(O.GetId(), 9)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_class", class)
+	}
 }
 
 // # An onscreen surface
@@ -2216,6 +2397,9 @@ func dispatchSurfaceEnter(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "enter", Object(output))
+	}
 	F(O.GetData(), Output(output))
 	return nil
 }
@@ -2231,6 +2415,9 @@ func dispatchSurfaceLeave(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "leave", Object(output))
+	}
 	F(O.GetData(), Output(output))
 	return nil
 }
@@ -2246,6 +2433,9 @@ func dispatchSurfacePreferredBufferScale(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "preferred_buffer_scale", factor)
+	}
 	F(O.GetData(), factor)
 	return nil
 }
@@ -2261,6 +2451,9 @@ func dispatchSurfacePreferredBufferTransform(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "preferred_buffer_transform", uint32(transform))
+	}
 	F(O.GetData(), OutputTransform(transform))
 	return nil
 }
@@ -2273,6 +2466,10 @@ func (S *Surface) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -2350,6 +2547,10 @@ func (S *Surface) Attach(buffer Buffer, x int32, y int32) {
 	M.WriteInt(y)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "attach", Object(buffer), x, y)
+	}
 }
 
 // # Mark part of the surface damaged
@@ -2384,6 +2585,10 @@ func (S *Surface) Damage(x int32, y int32, width int32, height int32) {
 	M.WriteInt(height)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "damage", x, y, width, height)
+	}
 }
 
 // # Request a frame throttling hint
@@ -2426,6 +2631,10 @@ func (S *Surface) Frame() Callback {
 	R := M.WriteNewIdStatic(*O, &CallbackInterface)
 	M.WriteHeader(O.GetId(), 3)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "frame", NewId(R))
+	}
 	return Callback(R)
 }
 
@@ -2461,6 +2670,10 @@ func (S *Surface) SetOpaqueRegion(region Region) {
 	M.WriteObject(Object(region), true)
 	M.WriteHeader(O.GetId(), 4)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_opaque_region", Object(region))
+	}
 }
 
 // # Set input region
@@ -2493,6 +2706,10 @@ func (S *Surface) SetInputRegion(region Region) {
 	M.WriteObject(Object(region), true)
 	M.WriteHeader(O.GetId(), 5)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_input_region", Object(region))
+	}
 }
 
 // # Commit pending surface state
@@ -2521,6 +2738,10 @@ func (S *Surface) Commit() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 6)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "commit")
+	}
 }
 
 // # Sets the buffer transformation
@@ -2562,6 +2783,10 @@ func (S *Surface) SetBufferTransform(transform OutputTransform) {
 	M.WriteInt(int32(transform))
 	M.WriteHeader(O.GetId(), 7)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_buffer_transform", int32(transform))
+	}
 }
 
 // # Sets the buffer scaling factor
@@ -2595,6 +2820,10 @@ func (S *Surface) SetBufferScale(scale int32) {
 	M.WriteInt(scale)
 	M.WriteHeader(O.GetId(), 8)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_buffer_scale", scale)
+	}
 }
 
 // # Mark part of the surface damaged using buffer coordinates
@@ -2640,6 +2869,10 @@ func (S *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
 	M.WriteInt(height)
 	M.WriteHeader(O.GetId(), 9)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "damage_buffer", x, y, width, height)
+	}
 }
 
 // # Set the surface contents offset
@@ -2663,6 +2896,10 @@ func (S *Surface) Offset(x int32, y int32) {
 	M.WriteInt(y)
 	M.WriteHeader(O.GetId(), 10)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "offset", x, y)
+	}
 }
 
 // # Group of input devices
@@ -2791,6 +3028,9 @@ func dispatchSeatCapabilities(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "capabilities", uint32(capabilities))
+	}
 	F(O.GetData(), SeatCapability(capabilities))
 	return nil
 }
@@ -2806,6 +3046,9 @@ func dispatchSeatName(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "name", name)
+	}
 	F(O.GetData(), name)
 	return nil
 }
@@ -2826,6 +3069,10 @@ func (S *Seat) GetPointer() Pointer {
 	R := M.WriteNewIdStatic(*O, &PointerInterface)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_pointer", NewId(R))
+	}
 	return Pointer(R)
 }
 
@@ -2845,6 +3092,10 @@ func (S *Seat) GetKeyboard() Keyboard {
 	R := M.WriteNewIdStatic(*O, &KeyboardInterface)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_keyboard", NewId(R))
+	}
 	return Keyboard(R)
 }
 
@@ -2864,6 +3115,10 @@ func (S *Seat) GetTouch() Touch {
 	R := M.WriteNewIdStatic(*O, &TouchInterface)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_touch", NewId(R))
+	}
 	return Touch(R)
 }
 
@@ -2876,6 +3131,10 @@ func (S *Seat) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 3)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -3306,6 +3565,9 @@ func dispatchPointerEnter(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), surfaceX, surfaceY)
+	}
 	F(O.GetData(), serial, Surface(surface), surfaceX, surfaceY)
 	return nil
 }
@@ -3325,6 +3587,9 @@ func dispatchPointerLeave(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
+	}
 	F(O.GetData(), serial, Surface(surface))
 	return nil
 }
@@ -3348,6 +3613,9 @@ func dispatchPointerMotion(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "motion", time, surfaceX, surfaceY)
+	}
 	F(O.GetData(), time, surfaceX, surfaceY)
 	return nil
 }
@@ -3375,6 +3643,9 @@ func dispatchPointerButton(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "button", serial, time, button, uint32(state))
+	}
 	F(O.GetData(), serial, time, button, PointerButtonState(state))
 	return nil
 }
@@ -3398,6 +3669,9 @@ func dispatchPointerAxis(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis", time, uint32(axis), value)
+	}
 	F(O.GetData(), time, PointerAxis(axis), value)
 	return nil
 }
@@ -3423,6 +3697,9 @@ func dispatchPointerAxisSource(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis_source", uint32(axisSource))
+	}
 	F(O.GetData(), PointerAxisSource(axisSource))
 	return nil
 }
@@ -3442,6 +3719,9 @@ func dispatchPointerAxisStop(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis_stop", time, uint32(axis))
+	}
 	F(O.GetData(), time, PointerAxis(axis))
 	return nil
 }
@@ -3461,6 +3741,9 @@ func dispatchPointerAxisDiscrete(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis_discrete", uint32(axis), discrete)
+	}
 	F(O.GetData(), PointerAxis(axis), discrete)
 	return nil
 }
@@ -3480,6 +3763,9 @@ func dispatchPointerAxisValue120(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis_value120", uint32(axis), value120)
+	}
 	F(O.GetData(), PointerAxis(axis), value120)
 	return nil
 }
@@ -3499,6 +3785,9 @@ func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "axis_relative_direction", uint32(axis), uint32(direction))
+	}
 	F(O.GetData(), PointerAxis(axis), PointerAxisRelativeDirection(direction))
 	return nil
 }
@@ -3547,6 +3836,10 @@ func (S *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hots
 	M.WriteInt(hotspotY)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_cursor", serial, Object(surface), hotspotX, hotspotY)
+	}
 }
 
 // # Release the pointer object
@@ -3561,6 +3854,10 @@ func (S *Pointer) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -3751,6 +4048,9 @@ func dispatchKeyboardKeymap(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "keymap", uint32(format), fd, size)
+	}
 	F(O.GetData(), KeyboardKeymapFormat(format), fd, size)
 	return nil
 }
@@ -3774,6 +4074,9 @@ func dispatchKeyboardEnter(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "enter", serial, Object(surface), keys)
+	}
 	F(O.GetData(), serial, Surface(surface), keys)
 	return nil
 }
@@ -3793,6 +4096,9 @@ func dispatchKeyboardLeave(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "leave", serial, Object(surface))
+	}
 	F(O.GetData(), serial, Surface(surface))
 	return nil
 }
@@ -3820,6 +4126,9 @@ func dispatchKeyboardKey(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "key", serial, time, key, uint32(state))
+	}
 	F(O.GetData(), serial, time, key, KeyboardKeyState(state))
 	return nil
 }
@@ -3851,6 +4160,9 @@ func dispatchKeyboardModifiers(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
+	}
 	F(O.GetData(), serial, modsDepressed, modsLatched, modsLocked, group)
 	return nil
 }
@@ -3870,6 +4182,9 @@ func dispatchKeyboardRepeatInfo(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "repeat_info", rate, delay)
+	}
 	F(O.GetData(), rate, delay)
 	return nil
 }
@@ -3880,6 +4195,10 @@ func (S *Keyboard) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -4045,6 +4364,9 @@ func dispatchTouchDown(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "down", serial, time, Object(surface), id, x, y)
+	}
 	F(O.GetData(), serial, time, Surface(surface), id, x, y)
 	return nil
 }
@@ -4068,6 +4390,9 @@ func dispatchTouchUp(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "up", serial, time, id)
+	}
 	F(O.GetData(), serial, time, id)
 	return nil
 }
@@ -4095,6 +4420,9 @@ func dispatchTouchMotion(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "motion", time, id, x, y)
+	}
 	F(O.GetData(), time, id, x, y)
 	return nil
 }
@@ -4138,6 +4466,9 @@ func dispatchTouchShape(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "shape", id, major, minor)
+	}
 	F(O.GetData(), id, major, minor)
 	return nil
 }
@@ -4157,6 +4488,9 @@ func dispatchTouchOrientation(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "orientation", id, orientation)
+	}
 	F(O.GetData(), id, orientation)
 	return nil
 }
@@ -4167,6 +4501,10 @@ func (S *Touch) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -4457,6 +4795,9 @@ func dispatchOutputGeometry(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
+	}
 	F(O.GetData(), x, y, physicalWidth, physicalHeight, OutputSubpixel(subpixel), make, model, OutputTransform(transform))
 	return nil
 }
@@ -4484,6 +4825,9 @@ func dispatchOutputMode(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "mode", uint32(flags), width, height, refresh)
+	}
 	F(O.GetData(), OutputMode(flags), width, height, refresh)
 	return nil
 }
@@ -4509,6 +4853,9 @@ func dispatchOutputScale(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "scale", factor)
+	}
 	F(O.GetData(), factor)
 	return nil
 }
@@ -4524,6 +4871,9 @@ func dispatchOutputName(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "name", name)
+	}
 	F(O.GetData(), name)
 	return nil
 }
@@ -4539,6 +4889,9 @@ func dispatchOutputDescription(O Object, M Message) error {
 		return err
 	}
 
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "description", description)
+	}
 	F(O.GetData(), description)
 	return nil
 }
@@ -4552,6 +4905,10 @@ func (S *Output) Release() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
 	O.Destroy()
 }
 
@@ -4579,6 +4936,10 @@ func (S *Region) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -4594,6 +4955,10 @@ func (S *Region) Add(x int32, y int32, width int32, height int32) {
 	M.WriteInt(height)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "add", x, y, width, height)
+	}
 }
 
 // # Subtract rectangle from region
@@ -4608,6 +4973,10 @@ func (S *Region) Subtract(x int32, y int32, width int32, height int32) {
 	M.WriteInt(height)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "subtract", x, y, width, height)
+	}
 }
 
 // # Sub-surface compositing
@@ -4673,6 +5042,10 @@ func (S *Subcompositor) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -4705,6 +5078,10 @@ func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfac
 	M.WriteObject(Object(parent), false)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_subsurface", NewId(R), Object(surface), Object(parent))
+	}
 	return Subsurface(R)
 }
 
@@ -4804,6 +5181,10 @@ func (S *Subsurface) Destroy() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 0)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
 	O.Destroy()
 }
 
@@ -4830,6 +5211,10 @@ func (S *Subsurface) SetPosition(x int32, y int32) {
 	M.WriteInt(y)
 	M.WriteHeader(O.GetId(), 1)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_position", x, y)
+	}
 }
 
 // # Restack the sub-surface
@@ -4853,6 +5238,10 @@ func (S *Subsurface) PlaceAbove(sibling Surface) {
 	M.WriteObject(Object(sibling), false)
 	M.WriteHeader(O.GetId(), 2)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "place_above", Object(sibling))
+	}
 }
 
 // # Restack the sub-surface
@@ -4865,6 +5254,10 @@ func (S *Subsurface) PlaceBelow(sibling Surface) {
 	M.WriteObject(Object(sibling), false)
 	M.WriteHeader(O.GetId(), 3)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "place_below", Object(sibling))
+	}
 }
 
 // # Set sub-surface to synchronized mode
@@ -4887,6 +5280,10 @@ func (S *Subsurface) SetSync() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 4)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_sync")
+	}
 }
 
 // # Set sub-surface to desynchronized mode
@@ -4915,4 +5312,8 @@ func (S *Subsurface) SetDesync() {
 	M := NewMessage(0)
 	M.WriteHeader(O.GetId(), 5)
 	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "set_desync")
+	}
 }

@@ -492,41 +492,48 @@ const (
 	DisplayErrorNoMemory       DisplayError = 2 // Server is out of memory
 	DisplayErrorImplementation DisplayError = 3 // Implementation error in compositor
 )
-const _DisplayError_str = "invalid_objectinvalid_methodno_memoryimplementation"
 
-var _DisplayError_idx = [...]uint8{0, 14, 28, 37, 51}
+const strDisplayError = "invalid_objectinvalid_methodno_memoryimplementation"
+
+var idxDisplayError = [...]uint8{0, 14, 28, 37, 51}
 
 func (v DisplayError) String() string {
-	if v < 0 || v >= DisplayError(len(_DisplayError_idx)-1) {
+	if v < 0 || v >= DisplayError(len(idxDisplayError)-1) {
 		return fmt.Sprintf("DisplayError(%d)", v)
 	}
-	return _DisplayError_str[_DisplayError_idx[v]:_DisplayError_idx[v+1]]
+	return strDisplayError[idxDisplayError[v]:idxDisplayError[v+1]]
 }
 
-func dispatchDisplayError(obj Object, m Message) error {
-	argObjectId, err := m.ReadObject((*Object)(&obj).GetDisplay(), false)
+func dispatchDisplayError(O Object, M Message) error {
+	objectId, err := M.ReadObject(O.GetDisplay(), false)
 	if err != nil {
 		return err
 	}
-	argCode, err := m.ReadUint()
+	code, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	argMessage, err := m.ReadString(false)
+	message, err := M.ReadString(false)
 	if err != nil {
 		return err
 	}
-	obj.dpy.handleError(argObjectId, argCode, argMessage)
-	return nil
+
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "error", Object(objectId), code, message)
+	}
+	return O.dpy.handleError(objectId, code, message)
 }
 
-func dispatchDisplayDeleteId(obj Object, m Message) error {
-	argId, err := m.ReadUint()
+func dispatchDisplayDeleteId(O Object, M Message) error {
+	id, err := M.ReadUint()
 	if err != nil {
 		return err
 	}
-	obj.dpy.handleDeleteId(argId)
-	return nil
+
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), "delete_id", id)
+	}
+	return O.dpy.handleDeleteId(id)
 }
 
 // # Asynchronous roundtrip
@@ -542,11 +549,15 @@ func dispatchDisplayDeleteId(obj Object, m Message) error {
 // attempt to use it after that point.
 //
 // The callback_data passed in the callback is undefined and should be ignored.
-func (O *Display) Sync() Callback {
+func (d *Display) Sync() Callback {
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(O.proxy, &CallbackInterface)
-	M.WriteHeader(O.proxy.GetId(), 0)
-	O.proxy.Enqueue(M)
+	R := M.WriteNewIdStatic(d.proxy, &CallbackInterface)
+	M.WriteHeader(idDisplay, 0)
+	d.write(M)
+
+	if d.debug {
+		M.DebugRequest(d, "sync", NewId(R))
+	}
 	return Callback(R)
 }
 
@@ -561,10 +572,14 @@ func (O *Display) Sync() Callback {
 // client disconnects, not when the client side proxy is destroyed.
 // Therefore, clients should invoke get_registry as infrequently as
 // possible to avoid wasting memory.
-func (O *Display) GetRegistry() Registry {
+func (d *Display) GetRegistry() Registry {
 	M := NewMessage(0)
-	R := M.WriteNewIdStatic(O.proxy, &RegistryInterface)
-	M.WriteHeader(O.proxy.GetId(), 1)
-	O.proxy.Enqueue(M)
+	R := M.WriteNewIdStatic(d.proxy, &RegistryInterface)
+	M.WriteHeader(idDisplay, 1)
+	d.write(M)
+
+	if d.debug {
+		M.DebugRequest(d, "get_registry", NewId(R))
+	}
 	return Registry(R)
 }

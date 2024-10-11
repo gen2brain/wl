@@ -43,7 +43,8 @@ type idmap struct {
 // serves as an intrusive freelist for halfmap.
 type objdata struct {
 	dpy      *Display // Owning display
-	listener any      // User-provided data
+	listener any      // User-provided listener vtable
+	data     any      // User-provided data
 
 	iface   *Interface // Object interface description
 	id      uint32     // Object ID
@@ -149,18 +150,28 @@ func (o Object) MakeChild(id uint32, iface *Interface) (Object, error) {
 	}
 }
 
-// SetListener attempts to attach additional state of an unknown type to the
+// SetData attempts to attach an arbitrary user-provided value to the Object.
+// It is legal to overwrite a non-nil value from a previous call to SetData.
+//
+// Note: SetData should only be called by auto-generated code. It is not
+// intended for general use.
+func (o Object) SetData(data any) {
+	o.data = data
+}
+
+// SetListener attempts to attach a user-provided listener vtable to the
 // Object. Overwriting a non-nil value from a previous call to SetListener is
 // illegal and will result in a panic.
 //
 // Note: SetListener should only be called by auto-generated code. It is not
 // intended for general use.
-func (o Object) SetListener(listener any) {
+func (o Object) SetListener(listener, data any) {
 	if o.listener != nil {
 		panic("cannot overwrite listener object")
 	}
 
 	o.listener = listener
+	o.data = data
 }
 
 // get converts the value stored within f to an array index if it exists.
@@ -373,6 +384,21 @@ func (m *idmap) target(id uint32) *halfmap {
 	} else {
 		return &m.server
 	}
+}
+
+// GetData returns the arbitrary user-data value, if any, attached to this
+// object.
+func (o *objdata) GetData() any {
+	// This method is made available through all generated object types, since
+	// objdata is embedded within them.
+	return o.data
+}
+
+// SetData attaches the provided value, if any, to this object.
+func (o *objdata) SetData(data any) {
+	// This method is made available through all generated object types, since
+	// objdata is embedded within them.
+	o.data = data
 }
 
 // IsFree returns whether or not o has the freelist entry bit set.

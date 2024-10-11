@@ -49,14 +49,14 @@ func newMessageFrom(buf []byte, fd []int) Message {
 
 // DebugEvent prints out a log message describing the given arguments as an
 // event.
-func (m *Message) DebugEvent(dpy *Display, name string, args ...any) {
-	m.debug(dpy, false, name, args...)
+func (m *Message) DebugEvent(dpy *Display, discarded bool, name string, args ...any) {
+	m.debug(dpy, false, discarded, name, args...)
 }
 
 // DebugRequest prints out a log message describing the given arguments as a
 // request.
 func (m *Message) DebugRequest(dpy *Display, name string, args ...any) {
-	m.debug(dpy, true, name, args...)
+	m.debug(dpy, true, false, name, args...)
 }
 
 // ReadInt attempts to read a 4-byte integer from m.
@@ -339,7 +339,7 @@ func (m *Message) WriteHeader(id uint32, op uint16) {
 }
 
 // debug prints out a human-readable description of the given Message to stderr.
-func (m *Message) debug(dpy *Display, outbound bool, name string, args ...any) {
+func (m *Message) debug(dpy *Display, outbound, discarded bool, name string, args ...any) {
 	var ts unix.Timespec
 	_ = unix.ClockGettime(unix.CLOCK_REALTIME, &ts)
 	usec := uint32(ts.Sec*1000000 + ts.Nsec/1000)
@@ -352,11 +352,17 @@ func (m *Message) debug(dpy *Display, outbound bool, name string, args ...any) {
 		direction = " -> "
 	}
 
+	var qualifier string
+	if discarded {
+		qualifier = "discarded "
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(
-		&b, "[%7d.%03d] %s%s#%d.%s(",
+		&b, "[%7d.%03d] %s%s%s#%d.%s(",
 		(usec/1000)%10000000, usec%1000,
-		direction, data.iface.Name, id, name,
+		direction, qualifier, data.iface.Name,
+		id, name,
 	)
 
 	for i, arg := range args {

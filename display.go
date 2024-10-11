@@ -342,11 +342,13 @@ func (d *Display) dispatch() (int, error) {
 		}
 
 		inert := objdata.flags.IsInert()
-		if inert && d.debug {
+		if inert {
 			// If WAYLAND_DEBUG was set, log the event to stderr.
-			d.debugInertEvent(objdata, op, data, fds)
-		}
-		if inert || objdata.listener == nil {
+			if d.debug {
+				d.debugInertEvent(objdata, op, data, fds)
+			}
+
+			// Close all file descriptors associated with the event.
 			for _, fd := range fds {
 				_ = unix.Close(fd)
 			}
@@ -521,7 +523,7 @@ func dispatchDisplayError(O Object, M Message) error {
 	}
 
 	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "error", Object(objectId), code, message)
+		M.DebugEvent(O.GetDisplay(), false, "error", Object(objectId), code, message)
 	}
 	return O.dpy.handleError(objectId, code, message)
 }
@@ -533,7 +535,7 @@ func dispatchDisplayDeleteId(O Object, M Message) error {
 	}
 
 	if O.Debug() {
-		M.DebugEvent(O.GetDisplay(), "delete_id", id)
+		M.DebugEvent(O.GetDisplay(), false, "delete_id", id)
 	}
 	return O.dpy.handleDeleteId(id)
 }

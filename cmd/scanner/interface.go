@@ -210,7 +210,7 @@ func (w *ifaceWriter) writeDispatcherField(path path, evt meta.Event) {
 	}
 
 	w.ctx.Fmt(
-		"%s func(%s)\n",
+		"%s func(%s) error\n",
 		pascalCase(evt.Name),
 		strings.Join(args, ","),
 	)

@@ -54,7 +54,7 @@ func (w *eventWriter) generateEmpty() {
 
 	// Call the user's listener and close the method body.
 	w.ctx.Fmt(
-		"F(O.GetData(), %s(O))\n",
+		"R := F(O.GetData(), %s(O))\n",
 		ifaceName,
 	)
 	w.writeEnd()
@@ -185,7 +185,7 @@ func (w *eventWriter) writeEnd() {
 	if w.event.Type == meta.ReqDestructor {
 		w.ctx.String("O.Destroy()\n\n")
 	}
-	w.ctx.String("return nil\n}\n\n")
+	w.ctx.String("return R\n}\n\n")
 }
 
 // writeFuncCheck generates code to retrieve the function pointer for this event
@@ -250,7 +250,7 @@ func (w *eventWriter) writeUserCall() {
 
 	// Write the method call.
 	w.ctx.Fmt(
-		"F(O.GetData(), %s(O), %s)\n",
+		"R := F(O.GetData(), %s(O), %s)\n",
 		pascalCase(w.iface.Name),
 		strings.Join(args, ","),
 	)

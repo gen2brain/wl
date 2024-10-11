@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tesselslate/wl/meta"
+	"codeberg.org/tesselslate/wl/meta"
 )
 
 // eventWriter generates efficient code for unmarshaling Wayland events.

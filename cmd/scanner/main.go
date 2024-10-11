@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tesselslate/wl/meta"
+	"codeberg.org/tesselslate/wl/meta"
 )
 
 // genOptions contains various user-specified options which control how code is

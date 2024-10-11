@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tesselslate/wl/meta"
+	"codeberg.org/tesselslate/wl/meta"
 )
 
 // enumWriter generates code for a single Wayland protocol enum.

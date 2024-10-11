@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tesselslate/wl/meta"
+	"codeberg.org/tesselslate/wl/meta"
 )
 
 // reqWriter generates efficient code for marshaling Wayland requests.

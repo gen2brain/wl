@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/tesselslate/wl"
+	"codeberg.org/tesselslate/wl"
 )
 
 // BenchmarkRoundtrip tests the speed of display roundtrips. To be clear: this

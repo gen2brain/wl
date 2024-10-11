@@ -1,4 +1,4 @@
-module github.com/tesselslate/wl
+module codeberg.org/tesselslate/wl
 
 go 1.23.0
 

@@ -88,7 +88,7 @@ type RegistryListener interface {
 // Note: Do not modify this variable.
 var RegistryInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchRegistryGlobal, dispatchRegistryGlobalRemove},
+	Dispatch: []func(Object, Message) error{dispatchRegistryGlobal, dispatchRegistryGlobalRemove},
 	NumFd:    []int{0, 0},
 	Name:     "wl_registry",
 }
@@ -171,7 +171,7 @@ type CallbackListener interface {
 // Note: Do not modify this variable.
 var CallbackInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchCallbackDone},
+	Dispatch: []func(Object, Message) error{dispatchCallbackDone},
 	NumFd:    []int{0},
 	Name:     "wl_callback",
 }
@@ -355,7 +355,7 @@ type ShmListener interface {
 // Note: Do not modify this variable.
 var ShmInterface = Interface{
 	ErrorStr: errorStrShm,
-	Dispatch: []DispatchFunc{dispatchShmFormat},
+	Dispatch: []func(Object, Message) error{dispatchShmFormat},
 	NumFd:    []int{0},
 	Name:     "wl_shm",
 }
@@ -634,7 +634,7 @@ type BufferListener interface {
 // Note: Do not modify this variable.
 var BufferInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchBufferRelease},
+	Dispatch: []func(Object, Message) error{dispatchBufferRelease},
 	NumFd:    []int{0},
 	Name:     "wl_buffer",
 }
@@ -742,7 +742,7 @@ type DataOfferListener interface {
 // Note: Do not modify this variable.
 var DataOfferInterface = Interface{
 	ErrorStr: errorStrDataOffer,
-	Dispatch: []DispatchFunc{dispatchDataOfferOffer, dispatchDataOfferSourceActions, dispatchDataOfferAction},
+	Dispatch: []func(Object, Message) error{dispatchDataOfferOffer, dispatchDataOfferSourceActions, dispatchDataOfferAction},
 	NumFd:    []int{0, 0, 0},
 	Name:     "wl_data_offer",
 }
@@ -1048,7 +1048,7 @@ type DataSourceListener interface {
 // Note: Do not modify this variable.
 var DataSourceInterface = Interface{
 	ErrorStr: errorStrDataSource,
-	Dispatch: []DispatchFunc{dispatchDataSourceTarget, dispatchDataSourceSend, dispatchDataSourceCancelled, dispatchDataSourceDndDropPerformed, dispatchDataSourceDndFinished, dispatchDataSourceAction},
+	Dispatch: []func(Object, Message) error{dispatchDataSourceTarget, dispatchDataSourceSend, dispatchDataSourceCancelled, dispatchDataSourceDndDropPerformed, dispatchDataSourceDndFinished, dispatchDataSourceAction},
 	NumFd:    []int{0, 1, 0, 0, 0, 0},
 	Name:     "wl_data_source",
 }
@@ -1266,7 +1266,7 @@ type DataDeviceListener interface {
 // Note: Do not modify this variable.
 var DataDeviceInterface = Interface{
 	ErrorStr: errorStrDataDevice,
-	Dispatch: []DispatchFunc{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection},
+	Dispatch: []func(Object, Message) error{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection},
 	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_data_device",
 }
@@ -1659,7 +1659,7 @@ type ShellSurfaceListener interface {
 // Note: Do not modify this variable.
 var ShellSurfaceInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchShellSurfacePing, dispatchShellSurfaceConfigure, dispatchShellSurfacePopupDone},
+	Dispatch: []func(Object, Message) error{dispatchShellSurfacePing, dispatchShellSurfaceConfigure, dispatchShellSurfacePopupDone},
 	NumFd:    []int{0, 0, 0},
 	Name:     "wl_shell_surface",
 }
@@ -2099,7 +2099,7 @@ type SurfaceListener interface {
 // Note: Do not modify this variable.
 var SurfaceInterface = Interface{
 	ErrorStr: errorStrSurface,
-	Dispatch: []DispatchFunc{dispatchSurfaceEnter, dispatchSurfaceLeave, dispatchSurfacePreferredBufferScale, dispatchSurfacePreferredBufferTransform},
+	Dispatch: []func(Object, Message) error{dispatchSurfaceEnter, dispatchSurfaceLeave, dispatchSurfacePreferredBufferScale, dispatchSurfacePreferredBufferTransform},
 	NumFd:    []int{0, 0, 0, 0},
 	Name:     "wl_surface",
 }
@@ -2644,7 +2644,7 @@ type SeatListener interface {
 // Note: Do not modify this variable.
 var SeatInterface = Interface{
 	ErrorStr: errorStrSeat,
-	Dispatch: []DispatchFunc{dispatchSeatCapabilities, dispatchSeatName},
+	Dispatch: []func(Object, Message) error{dispatchSeatCapabilities, dispatchSeatName},
 	NumFd:    []int{0, 0},
 	Name:     "wl_seat",
 }
@@ -3069,7 +3069,7 @@ type PointerListener interface {
 // Note: Do not modify this variable.
 var PointerInterface = Interface{
 	ErrorStr: errorStrPointer,
-	Dispatch: []DispatchFunc{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection},
+	Dispatch: []func(Object, Message) error{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection},
 	NumFd:    []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_pointer",
 }
@@ -3548,7 +3548,7 @@ type KeyboardListener interface {
 // Note: Do not modify this variable.
 var KeyboardInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo},
+	Dispatch: []func(Object, Message) error{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo},
 	NumFd:    []int{1, 0, 0, 0, 0, 0},
 	Name:     "wl_keyboard",
 }
@@ -3846,7 +3846,7 @@ type TouchListener interface {
 // Note: Do not modify this variable.
 var TouchInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation},
+	Dispatch: []func(Object, Message) error{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation},
 	NumFd:    []int{0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_touch",
 }
@@ -4144,7 +4144,7 @@ type OutputListener interface {
 // Note: Do not modify this variable.
 var OutputInterface = Interface{
 	ErrorStr: nil,
-	Dispatch: []DispatchFunc{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription},
+	Dispatch: []func(Object, Message) error{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription},
 	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_output",
 }

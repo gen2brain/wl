@@ -10,7 +10,11 @@ repository contains bindings for most protocols available in [wayland-protocols]
 # Status
 
 `wl` is still under active development and is not yet stable. Breaking changes
-occur on a regular basis.
+may occur regularly.
+
+Versions follow the format of semantic versioning but not its meaning. The patch
+number refers to the minor version of Wayland which bindings are generated
+against, and the minor number is incremented with each new version of wl.
 
 # License
 

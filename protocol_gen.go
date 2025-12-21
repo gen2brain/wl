@@ -686,8 +686,10 @@ type BufferListener struct {
 	// # Compositor releases buffer
 	//
 	// Sent when this wl_buffer is no longer used by the compositor.
-	// The client is now free to reuse or destroy this buffer and its
-	// backing storage.
+	//
+	// For more information on when release events may or may not be sent,
+	// and what consequences it has, please see the description of
+	// wl_surface.attach.
 	//
 	// If a client receives a release event before the frame callback
 	// requested in the same wl_surface.commit that attaches this
@@ -2710,7 +2712,8 @@ func (S *Surface) Destroy() {
 // the delivery of wl_buffer.release events becomes undefined. A well
 // behaved client should not rely on wl_buffer.release events in this
 // case. Alternatively, a client could create multiple wl_buffer objects
-// from the same backing storage or use wp_linux_buffer_release.
+// from the same backing storage or use a protocol extension providing
+// per-commit release notifications.
 //
 // Destroying the wl_buffer after wl_buffer.release does not change
 // the surface contents. Destroying the wl_buffer before wl_buffer.release
@@ -3073,6 +3076,9 @@ func (S *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
 // x and y, combined with the new surface size define in which
 // directions the surface's size changes.
 //
+// The exact semantics of wl_surface.offset are role-specific. Refer to
+// the documentation of specific roles for more information.
+//
 // Surface location offset is double-buffered state, see
 // wl_surface.commit.
 //
@@ -3103,9 +3109,10 @@ type Seat Object
 type SeatListener struct {
 	// # Seat capabilities changed
 	//
-	// This is emitted whenever a seat gains or loses the pointer,
-	// keyboard or touch capabilities.  The argument is a capability
-	// enum containing the complete set of capabilities this seat has.
+	// This is sent on binding to the seat global or whenever a seat gains
+	// or loses the pointer, keyboard or touch capabilities.
+	// The argument is a capability enum containing the complete set of
+	// capabilities this seat has.
 	//
 	// When the pointer capability is added, a client may create a
 	// wl_pointer object using the wl_seat.get_pointer request. This object
@@ -3141,9 +3148,9 @@ type SeatListener struct {
 	// The same seat names are used for all clients. Thus, the name can be
 	// shared across processes to refer to a specific wl_seat global.
 	//
-	// The name event is sent after binding to the seat global. This event is
-	// only sent once per seat object, and the name does not change over the
-	// lifetime of the wl_seat global.
+	// The name event is sent after binding to the seat global, and should be sent
+	// before announcing capabilities. This event only sent once per seat object,
+	// and the name does not change over the lifetime of the wl_seat global.
 	//
 	// Compositors may re-use the same seat name if the wl_seat global is
 	// destroyed and re-created later.
@@ -4172,6 +4179,9 @@ type KeyboardListener struct {
 	// the surface argument and the keys currently logically down to the keys
 	// in the keys argument. The compositor must not send this event if the
 	// wl_keyboard already had an active surface immediately before this event.
+	//
+	// Clients should not use the list of pressed keys to emulate key-press
+	// events. The order of keys in the list is unspecified.
 	Enter func(data any, self Keyboard, serial uint32, surface Surface, keys []byte) error
 
 	// # Leave event
@@ -4208,6 +4218,11 @@ type KeyboardListener struct {
 	// compositor must not send this event if state is pressed (resp. released)
 	// and the key was already logically down (resp. was not logically down)
 	// immediately before this event.
+	//
+	// Since version 10, compositors may send key events with the "repeated"
+	// key state when a wl_keyboard.repeat_info event with a rate argument of
+	// 0 has been received. This allows the compositor to take over the
+	// responsibility of key repetition.
 	Key func(data any, self Keyboard, serial uint32, time uint32, key uint32, state KeyboardKeyState) error
 
 	// # Modifier and group state
@@ -4286,16 +4301,25 @@ func (v KeyboardKeymapFormat) String() string {
 // # Physical key state
 //
 // Describes the physical state of a key that produced the key event.
+//
+// Since version 10, the key can be in a "repeated" pseudo-state which
+// means the same as "pressed", but is used to signal repetition in the
+// key event.
+//
+// The key may only enter the repeated state after entering the pressed
+// state and before entering the released state. This event may be
+// generated multiple times while the key is down.
 type KeyboardKeyState int32
 
 const (
 	KeyboardKeyStateReleased KeyboardKeyState = 0 // Key is not pressed
 	KeyboardKeyStatePressed  KeyboardKeyState = 1 // Key is pressed
+	KeyboardKeyStateRepeated KeyboardKeyState = 2 // Key was repeated
 )
 
-const strKeyboardKeyState = "releasedpressed"
+const strKeyboardKeyState = "releasedpressedrepeated"
 
-var idxKeyboardKeyState = [...]uint8{0, 8, 15}
+var idxKeyboardKeyState = [...]uint8{0, 8, 15, 23}
 
 func (v KeyboardKeyState) String() string {
 	if v < 0 || v >= KeyboardKeyState(len(idxKeyboardKeyState)-1) {
@@ -5713,5 +5737,55 @@ func (S *Subsurface) SetDesync() {
 
 	if O.Debug() {
 		M.DebugRequest(O.GetDisplay(), "set_desync")
+	}
+}
+
+// # Wayland protocol fixes
+//
+// This global fixes problems with other core-protocol interfaces that
+// cannot be fixed in these interfaces themselves.
+type Fixes Object
+
+// Note: Do not modify this variable.
+var FixesInterface = Interface{
+	ErrorStr: nil,
+	Dispatch: nil,
+	NumFd:    nil,
+	Name:     "wl_fixes",
+}
+
+// Destroys this object
+func (S *Fixes) Destroy() {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	M.WriteHeader(O.GetId(), 0)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy")
+	}
+	O.Destroy()
+}
+
+// # Destroy a wl_registry
+//
+// This request destroys a wl_registry object.
+//
+// The client should no longer use the wl_registry after making this
+// request.
+//
+// The compositor will emit a wl_display.delete_id event with the object ID
+// of the registry and will no longer emit any events on the registry. The
+// client should re-use the object ID once it receives the
+// wl_display.delete_id event.
+func (S *Fixes) DestroyRegistry(registry Registry) {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	M.WriteObject(Object(registry), false)
+	M.WriteHeader(O.GetId(), 1)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "destroy_registry", Object(registry))
 	}
 }

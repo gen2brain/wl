@@ -378,7 +378,11 @@ func (m *Message) debug(dpy *Display, outbound, discarded bool, name string, arg
 		case string:
 			fmt.Fprintf(&b, "%q", arg)
 		case Object:
-			fmt.Fprintf(&b, "%s#%d", arg.iface.Name, arg.id)
+			if arg.objdata != nil {
+				fmt.Fprintf(&b, "%s#%d", arg.iface.Name, arg.id)
+			} else {
+				b.WriteString("nil")
+			}
 		case NewId:
 			fmt.Fprintf(&b, "new id %s#%d", arg.iface.Name, arg.id)
 		case []byte:

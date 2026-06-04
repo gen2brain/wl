@@ -266,9 +266,15 @@ func (m *Message) WriteString(x string, nullable bool) {
 // If m is too short, then WriteObject will panic. If nullable is false but x
 // contains a null object, then WriteObject will panic.
 func (m *Message) WriteObject(x Object, nullable bool) {
-	if x.objdata == nil && nullable {
-		panic(ErrNonNullable)
+	if x.objdata == nil {
+		if !nullable {
+			panic(ErrNonNullable)
+		}
+
+		m.WriteUint(0)
+		return
 	}
+
 	m.WriteUint(x.GetId())
 }
 

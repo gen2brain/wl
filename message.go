@@ -88,7 +88,7 @@ func (m *Message) ReadFixed() (float64, error) {
 		return 0, ErrShortMessage
 	}
 
-	value := binary.NativeEndian.Uint32(m.buf[m.bufPtr : m.bufPtr+4])
+	value := int32(binary.NativeEndian.Uint32(m.buf[m.bufPtr : m.bufPtr+4]))
 	m.bufPtr += 4
 	return float64(value) / 256.0, nil
 }

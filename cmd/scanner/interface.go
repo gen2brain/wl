@@ -129,34 +129,31 @@ func (w *ifaceWriter) numFdArray() string {
 // exists, it is a destructor. This is also checked by libwayland's scanner
 // implementation.
 func (w *ifaceWriter) writeDestructor() {
-	hasDestructor := false
 	for _, req := range w.iface.Requests {
 		isDestructor := req.Type == meta.ReqDestructor
 
-		if req.Name == "destroy" && !isDestructor {
-			fail(
-				w.path.Request(req),
-				"request named destroy but is not a destructor",
-			)
-		}
+		if req.Name == "destroy" {
+			if !isDestructor {
+				fail(
+					w.path.Request(req),
+					"request named destroy but is not a destructor",
+				)
+			}
 
-		if isDestructor {
-			hasDestructor = true
+			return
 		}
 	}
 
-	if !hasDestructor {
-		w.ctx.Fmt(
-			`// Destroy renders the %[1]s inert and prepares to recycle its ID.
+	w.ctx.Fmt(
+		`// Destroy renders the %[1]s inert and prepares to recycle its ID.
             func (o *%[1]s) Destroy() {
                 (*%[2]s)(o).Destroy()
             }
 
             `,
-			pascalCase(w.iface.Name),
-			w.ctx.WlIdent("Object"),
-		)
-	}
+		pascalCase(w.iface.Name),
+		w.ctx.WlIdent("Object"),
+	)
 }
 
 // writeDispatcherType writes the listener vtable struct for the given Wayland

@@ -403,9 +403,3 @@ func (m *Message) debug(dpy *Display, outbound, discarded bool, name string, arg
 
 	fmt.Fprint(os.Stderr, b.String())
 }
-
-// getObjdata attempts to retrieve the object data attached to the object of m.
-func (m *Message) getObjdata(dpy *Display) *objdata {
-	id := binary.NativeEndian.Uint32(m.buf[0:4])
-	return dpy.id.Get(id)
-}

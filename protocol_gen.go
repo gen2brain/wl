@@ -288,6 +288,21 @@ func (S *Compositor) CreateRegion() Region {
 	return Region(R)
 }
 
+// # Destroy wl_compositor
+//
+// This request destroys the wl_compositor. This has no effect on any other objects.
+func (S *Compositor) Release() {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
+	O.Destroy()
+}
+
 // # A shared memory pool
 //
 // The wl_shm_pool object encapsulates a piece of memory shared
@@ -301,10 +316,35 @@ type ShmPool Object
 
 // Note: Do not modify this variable.
 var ShmPoolInterface = Interface{
-	ErrorStr: nil,
+	ErrorStr: errorStrShmPool,
 	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_shm_pool",
+}
+
+func errorStrShmPool(code uint32) string {
+	return ShmPoolError(code).String()
+}
+
+// # wl_shm_pool error values
+//
+// These errors can be emitted in response to wl_shm_pool requests.
+type ShmPoolError int32
+
+const (
+	ShmPoolErrorInvalidFormat ShmPoolError = 0 // Buffer format is not known
+	ShmPoolErrorInvalidStride ShmPoolError = 1 // Invalid size or stride during buffer creation
+)
+
+const strShmPoolError = "invalid_formatinvalid_stride"
+
+var idxShmPoolError = [...]uint8{0, 14, 28}
+
+func (v ShmPoolError) String() string {
+	if v < 0 || v >= ShmPoolError(len(idxShmPoolError)-1) {
+		return fmt.Sprintf("ShmPoolError(%d)", v)
+	}
+	return strShmPoolError[idxShmPoolError[v]:idxShmPoolError[v+1]]
 }
 
 // # Create a buffer from the pool
@@ -400,6 +440,10 @@ type ShmListener struct {
 	// Informs the client about a valid pixel format that
 	// can be used for buffers. Known formats include
 	// argb8888 and xrgb8888.
+	//
+	// Extensions to drm_fourcc.h (or the format enum) do not require
+	// increasing the wl_shm version; as a result, clients may receive format
+	// codes which were not in the list at the time the client was made.
 	Format func(data any, self Shm, format ShmFormat) error
 
 	// Unexported. Forbids unkeyed struct initialization.
@@ -412,6 +456,11 @@ var ShmInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchShmFormat},
 	NumFd:    []int{0},
 	Name:     "wl_shm",
+}
+
+// Destroy renders the Shm inert and prepares to recycle its ID.
+func (o *Shm) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 func errorStrShm(code uint32) string {
@@ -430,8 +479,9 @@ func (o *Shm) SetListener(listener ShmListener, data any) {
 type ShmError int32
 
 const (
+	// Deprecated: This item was deprecated in version 3.
 	ShmErrorInvalidFormat ShmError = 0 // Buffer format is not known
-	ShmErrorInvalidStride ShmError = 1 // Invalid size or stride during pool or buffer creation
+	ShmErrorInvalidStride ShmError = 1 // Invalid size or stride during pool creation
 	ShmErrorInvalidFd     ShmError = 2 // Mmapping the file descriptor failed
 )
 
@@ -456,7 +506,8 @@ func (v ShmError) String() string {
 //
 // The drm format codes match the macros defined in drm_fourcc.h, except
 // argb8888 and xrgb8888. The formats actually supported by the compositor
-// will be reported by the format event.
+// will be reported by the format event. See drm_fourcc.h for more detailed
+// format descriptions.
 //
 // For all wl_shm formats and unless specified in another protocol
 // extension, pre-multiplied alpha is used for pixel values.
@@ -474,7 +525,7 @@ const (
 	ShmFormatBgrx4444             ShmFormat = 0x32315842 // 16-bit BGRx format, [15:0] B:G:R:x 4:4:4:4 little endian
 	ShmFormatArgb4444             ShmFormat = 0x32315241 // 16-bit ARGB format, [15:0] A:R:G:B 4:4:4:4 little endian
 	ShmFormatAbgr4444             ShmFormat = 0x32314241 // 16-bit ABGR format, [15:0] A:B:G:R 4:4:4:4 little endian
-	ShmFormatRgba4444             ShmFormat = 0x32314152 // 16-bit RBGA format, [15:0] R:G:B:A 4:4:4:4 little endian
+	ShmFormatRgba4444             ShmFormat = 0x32314152 // 16-bit RGBA format, [15:0] R:G:B:A 4:4:4:4 little endian
 	ShmFormatBgra4444             ShmFormat = 0x32314142 // 16-bit BGRA format, [15:0] B:G:R:A 4:4:4:4 little endian
 	ShmFormatXrgb1555             ShmFormat = 0x35315258 // 16-bit xRGB format, [15:0] x:R:G:B 1:5:5:5 little endian
 	ShmFormatXbgr1555             ShmFormat = 0x35314258 // 16-bit xBGR 1555 format, [15:0] x:B:G:R 1:5:5:5 little endian
@@ -586,11 +637,36 @@ const (
 	ShmFormatAvuy8888             ShmFormat = 0x59555641 // [31:0] A:Cr:Cb:Y 8:8:8:8 little endian
 	ShmFormatXvuy8888             ShmFormat = 0x59555658 // [31:0] X:Cr:Cb:Y 8:8:8:8 little endian
 	ShmFormatP030                 ShmFormat = 0x30333050 // 2x2 subsampled Cr:Cb plane 10 bits per channel packed
+	ShmFormatRgb161616            ShmFormat = 0x38344752 // [47:0] R:G:B 16:16:16 little endian
+	ShmFormatBgr161616            ShmFormat = 0x38344742 // [47:0] B:G:R 16:16:16 little endian
+	ShmFormatR16f                 ShmFormat = 0x48202052 // [15:0] R 16 little endian
+	ShmFormatGr1616f              ShmFormat = 0x48205247 // [31:0] G:R 16:16 little endian
+	ShmFormatBgr161616f           ShmFormat = 0x48524742 // [47:0] B:G:R 16:16:16 little endian
+	ShmFormatR32f                 ShmFormat = 0x46202052 // [31:0] R 32 little endian
+	ShmFormatGr3232f              ShmFormat = 0x46205247 // [63:0] G:R 32:32 little endian
+	ShmFormatBgr323232f           ShmFormat = 0x46524742 // [95:0] B:G:R 32:32:32 little endian
+	ShmFormatAbgr32323232f        ShmFormat = 0x46384241 // [127:0] A:B:G:R 32:32:32:32 little endian
+	ShmFormatNv20                 ShmFormat = 0x3032564e // 2x1 subsampled Cr:Cb plane
+	ShmFormatNv30                 ShmFormat = 0x3033564e // Non-subsampled Cr:Cb plane
+	ShmFormatS010                 ShmFormat = 0x30313053 // 2x2 subsampled Cb (1) and Cr (2) planes 10 bits per channel
+	ShmFormatS210                 ShmFormat = 0x30313253 // 2x1 subsampled Cb (1) and Cr (2) planes 10 bits per channel
+	ShmFormatS410                 ShmFormat = 0x30313453 // Non-subsampled Cb (1) and Cr (2) planes 10 bits per channel
+	ShmFormatS012                 ShmFormat = 0x32313053 // 2x2 subsampled Cb (1) and Cr (2) planes 12 bits per channel
+	ShmFormatS212                 ShmFormat = 0x32313253 // 2x1 subsampled Cb (1) and Cr (2) planes 12 bits per channel
+	ShmFormatS412                 ShmFormat = 0x32313453 // Non-subsampled Cb (1) and Cr (2) planes 12 bits per channel
+	ShmFormatS016                 ShmFormat = 0x36313053 // 2x2 subsampled Cb (1) and Cr (2) planes 16 bits per channel
+	ShmFormatS216                 ShmFormat = 0x36313253 // 2x1 subsampled Cb (1) and Cr (2) planes 16 bits per channel
+	ShmFormatS416                 ShmFormat = 0x36313453 // Non-subsampled Cb (1) and Cr (2) planes 16 bits per channel
+	ShmFormatXvuy2101010          ShmFormat = 0x30335958 // [31:0] x:Cr:Cb:Y 2:10:10:10 little endian
+	ShmFormatP230                 ShmFormat = 0x30333250 // 2x1 subsampled Cr:Cb plane 10 bits per channel packed
+	ShmFormatT430                 ShmFormat = 0x30333454
+	ShmFormatY8                   ShmFormat = 0x59455247 // 8-bit Y-only
+	ShmFormatXyyy2101010          ShmFormat = 0x34415059 // [31:0] x:Y2:Y1:Y0 2:10:10:10 little endian
 )
 
-const strShmFormat = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030"
+const strShmFormat = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030rgb161616bgr161616r16fgr1616fbgr161616fr32fgr3232fbgr323232fabgr32323232fnv20nv30s010s210s410s012s212s412s016s216s416xvuy2101010p230t430y8xyyy2101010"
 
-var mapShmFormat = map[ShmFormat]string{0: strShmFormat[0:8], 0x20203143: strShmFormat[799:801], 0x20203144: strShmFormat[805:807], 0x20203152: strShmFormat[813:815], 0x20203243: strShmFormat[801:803], 0x20203244: strShmFormat[807:809], 0x20203252: strShmFormat[815:817], 0x20203443: strShmFormat[803:805], 0x20203444: strShmFormat[809:811], 0x20203452: strShmFormat[817:819], 0x20203843: strShmFormat[16:18], 0x20203844: strShmFormat[811:813], 0x20203852: strShmFormat[414:416], 0x20303152: strShmFormat[819:822], 0x20323152: strShmFormat[822:825], 0x20363152: strShmFormat[416:419], 0x30313050: strShmFormat[707:711], 0x30313250: strShmFormat[703:707], 0x30313259: strShmFormat[514:518], 0x30313451: strShmFormat[743:747], 0x30313459: strShmFormat[526:530], 0x30314241: strShmFormat[719:739], 0x30315559: strShmFormat[603:615], 0x30333050: strShmFormat[841:845], 0x30334142: strShmFormat[307:318], 0x30334152: strShmFormat[296:307], 0x30334241: strShmFormat[285:296], 0x30334258: strShmFormat[241:252], 0x30335241: strShmFormat[274:285], 0x30335258: strShmFormat[230:241], 0x30335556: strShmFormat[505:514], 0x30335658: strShmFormat[538:549], 0x30335842: strShmFormat[263:274], 0x30335852: strShmFormat[252:263], 0x304c3058: strShmFormat[580:584], 0x304c3059: strShmFormat[576:580], 0x31303451: strShmFormat[747:751], 0x31315559: strShmFormat[366:372], 0x31315659: strShmFormat[372:378], 0x3132564e: strShmFormat[342:346], 0x3136564e: strShmFormat[350:354], 0x32313050: strShmFormat[711:715], 0x32313259: strShmFormat[518:522], 0x32313459: strShmFormat[530:534], 0x32314142: strShmFormat[86:94], 0x32314152: strShmFormat[78:86], 0x32314241: strShmFormat[70:78], 0x32314258: strShmFormat[38:46], 0x32315241: strShmFormat[62:70], 0x32315258: strShmFormat[30:38], 0x32315559: strShmFormat[378:384], 0x3231564e: strShmFormat[338:342], 0x32315659: strShmFormat[384:390], 0x32315842: strShmFormat[54:62], 0x32315852: strShmFormat[46:54], 0x32334752: strShmFormat[427:433], 0x32335247: strShmFormat[433:439], 0x3234564e: strShmFormat[699:703], 0x324c3058: strShmFormat[588:592], 0x324c3059: strShmFormat[584:588], 0x34324142: strShmFormat[222:230], 0x34324152: strShmFormat[214:222], 0x34324241: strShmFormat[206:214], 0x34324258: strShmFormat[182:190], 0x34324742: strShmFormat[176:182], 0x34324752: strShmFormat[170:176], 0x34325556: strShmFormat[499:505], 0x34325559: strShmFormat[402:408], 0x3432564e: strShmFormat[695:699], 0x34325659: strShmFormat[408:414], 0x34325842: strShmFormat[198:206], 0x34325852: strShmFormat[190:198], 0x35314142: strShmFormat[150:158], 0x35314152: strShmFormat[142:150], 0x35314241: strShmFormat[134:142], 0x35314258: strShmFormat[102:110], 0x35315241: strShmFormat[126:134], 0x35315258: strShmFormat[94:102], 0x3531564e: strShmFormat[739:743], 0x35315842: strShmFormat[118:126], 0x35315852: strShmFormat[110:118], 0x36313050: strShmFormat[715:719], 0x36313259: strShmFormat[522:526], 0x36313459: strShmFormat[534:538], 0x36314742: strShmFormat[164:170], 0x36314752: strShmFormat[158:164], 0x36315559: strShmFormat[390:396], 0x3631564e: strShmFormat[346:350], 0x36315659: strShmFormat[396:402], 0x36335658: strShmFormat[549:564], 0x38305559: strShmFormat[592:603], 0x38344241: strShmFormat[787:799], 0x38344258: strShmFormat[763:775], 0x38345241: strShmFormat[775:787], 0x38345258: strShmFormat[751:763], 0x38345658: strShmFormat[564:576], 0x38384752: strShmFormat[419:423], 0x38385247: strShmFormat[423:427], 0x38413542: strShmFormat[686:695], 0x38413552: strShmFormat[677:686], 0x38413842: strShmFormat[668:677], 0x38413852: strShmFormat[659:668], 0x38414258: strShmFormat[626:637], 0x38415258: strShmFormat[615:626], 0x38415842: strShmFormat[648:659], 0x38415852: strShmFormat[637:648], 0x38424752: strShmFormat[18:24], 0x38524742: strShmFormat[24:30], 0x39555659: strShmFormat[360:366], 0x39565559: strShmFormat[354:360], 0x48344241: strShmFormat[478:491], 0x48344258: strShmFormat[452:465], 0x48345241: strShmFormat[465:478], 0x48345258: strShmFormat[439:452], 0x55595659: strShmFormat[322:326], 0x56555941: strShmFormat[334:338], 0x56555958: strShmFormat[491:499], 0x56595559: strShmFormat[318:322], 0x59555641: strShmFormat[825:833], 0x59555658: strShmFormat[833:841], 0x59555956: strShmFormat[330:334], 0x59565955: strShmFormat[326:330], 1: strShmFormat[8:16]}
+var mapShmFormat = map[ShmFormat]string{0: strShmFormat[0:8], 0x20203143: strShmFormat[799:801], 0x20203144: strShmFormat[805:807], 0x20203152: strShmFormat[813:815], 0x20203243: strShmFormat[801:803], 0x20203244: strShmFormat[807:809], 0x20203252: strShmFormat[815:817], 0x20203443: strShmFormat[803:805], 0x20203444: strShmFormat[809:811], 0x20203452: strShmFormat[817:819], 0x20203843: strShmFormat[16:18], 0x20203844: strShmFormat[811:813], 0x20203852: strShmFormat[414:416], 0x20303152: strShmFormat[819:822], 0x20323152: strShmFormat[822:825], 0x20363152: strShmFormat[416:419], 0x30313050: strShmFormat[707:711], 0x30313053: strShmFormat[926:930], 0x30313250: strShmFormat[703:707], 0x30313253: strShmFormat[930:934], 0x30313259: strShmFormat[514:518], 0x30313451: strShmFormat[743:747], 0x30313453: strShmFormat[934:938], 0x30313459: strShmFormat[526:530], 0x30314241: strShmFormat[719:739], 0x30315559: strShmFormat[603:615], 0x3032564e: strShmFormat[918:922], 0x30333050: strShmFormat[841:845], 0x30333250: strShmFormat[973:977], 0x30333454: strShmFormat[977:981], 0x30334142: strShmFormat[307:318], 0x30334152: strShmFormat[296:307], 0x30334241: strShmFormat[285:296], 0x30334258: strShmFormat[241:252], 0x30335241: strShmFormat[274:285], 0x30335258: strShmFormat[230:241], 0x30335556: strShmFormat[505:514], 0x3033564e: strShmFormat[922:926], 0x30335658: strShmFormat[538:549], 0x30335842: strShmFormat[263:274], 0x30335852: strShmFormat[252:263], 0x30335958: strShmFormat[962:973], 0x304c3058: strShmFormat[580:584], 0x304c3059: strShmFormat[576:580], 0x31303451: strShmFormat[747:751], 0x31315559: strShmFormat[366:372], 0x31315659: strShmFormat[372:378], 0x3132564e: strShmFormat[342:346], 0x3136564e: strShmFormat[350:354], 0x32313050: strShmFormat[711:715], 0x32313053: strShmFormat[938:942], 0x32313253: strShmFormat[942:946], 0x32313259: strShmFormat[518:522], 0x32313453: strShmFormat[946:950], 0x32313459: strShmFormat[530:534], 0x32314142: strShmFormat[86:94], 0x32314152: strShmFormat[78:86], 0x32314241: strShmFormat[70:78], 0x32314258: strShmFormat[38:46], 0x32315241: strShmFormat[62:70], 0x32315258: strShmFormat[30:38], 0x32315559: strShmFormat[378:384], 0x3231564e: strShmFormat[338:342], 0x32315659: strShmFormat[384:390], 0x32315842: strShmFormat[54:62], 0x32315852: strShmFormat[46:54], 0x32334752: strShmFormat[427:433], 0x32335247: strShmFormat[433:439], 0x3234564e: strShmFormat[699:703], 0x324c3058: strShmFormat[588:592], 0x324c3059: strShmFormat[584:588], 0x34324142: strShmFormat[222:230], 0x34324152: strShmFormat[214:222], 0x34324241: strShmFormat[206:214], 0x34324258: strShmFormat[182:190], 0x34324742: strShmFormat[176:182], 0x34324752: strShmFormat[170:176], 0x34325556: strShmFormat[499:505], 0x34325559: strShmFormat[402:408], 0x3432564e: strShmFormat[695:699], 0x34325659: strShmFormat[408:414], 0x34325842: strShmFormat[198:206], 0x34325852: strShmFormat[190:198], 0x34415059: strShmFormat[983:994], 0x35314142: strShmFormat[150:158], 0x35314152: strShmFormat[142:150], 0x35314241: strShmFormat[134:142], 0x35314258: strShmFormat[102:110], 0x35315241: strShmFormat[126:134], 0x35315258: strShmFormat[94:102], 0x3531564e: strShmFormat[739:743], 0x35315842: strShmFormat[118:126], 0x35315852: strShmFormat[110:118], 0x36313050: strShmFormat[715:719], 0x36313053: strShmFormat[950:954], 0x36313253: strShmFormat[954:958], 0x36313259: strShmFormat[522:526], 0x36313453: strShmFormat[958:962], 0x36313459: strShmFormat[534:538], 0x36314742: strShmFormat[164:170], 0x36314752: strShmFormat[158:164], 0x36315559: strShmFormat[390:396], 0x3631564e: strShmFormat[346:350], 0x36315659: strShmFormat[396:402], 0x36335658: strShmFormat[549:564], 0x38305559: strShmFormat[592:603], 0x38344241: strShmFormat[787:799], 0x38344258: strShmFormat[763:775], 0x38344742: strShmFormat[854:863], 0x38344752: strShmFormat[845:854], 0x38345241: strShmFormat[775:787], 0x38345258: strShmFormat[751:763], 0x38345658: strShmFormat[564:576], 0x38384752: strShmFormat[419:423], 0x38385247: strShmFormat[423:427], 0x38413542: strShmFormat[686:695], 0x38413552: strShmFormat[677:686], 0x38413842: strShmFormat[668:677], 0x38413852: strShmFormat[659:668], 0x38414258: strShmFormat[626:637], 0x38415258: strShmFormat[615:626], 0x38415842: strShmFormat[648:659], 0x38415852: strShmFormat[637:648], 0x38424752: strShmFormat[18:24], 0x38524742: strShmFormat[24:30], 0x39555659: strShmFormat[360:366], 0x39565559: strShmFormat[354:360], 0x46202052: strShmFormat[884:888], 0x46205247: strShmFormat[888:895], 0x46384241: strShmFormat[905:918], 0x46524742: strShmFormat[895:905], 0x48202052: strShmFormat[863:867], 0x48205247: strShmFormat[867:874], 0x48344241: strShmFormat[478:491], 0x48344258: strShmFormat[452:465], 0x48345241: strShmFormat[465:478], 0x48345258: strShmFormat[439:452], 0x48524742: strShmFormat[874:884], 0x55595659: strShmFormat[322:326], 0x56555941: strShmFormat[334:338], 0x56555958: strShmFormat[491:499], 0x56595559: strShmFormat[318:322], 0x59455247: strShmFormat[981:983], 0x59555641: strShmFormat[825:833], 0x59555658: strShmFormat[833:841], 0x59555956: strShmFormat[330:334], 0x59565955: strShmFormat[326:330], 1: strShmFormat[8:16]}
 
 func (v ShmFormat) String() string {
 	if str, ok := mapShmFormat[v]; ok {
@@ -1136,8 +1212,8 @@ type DataSourceListener struct {
 	// acceptance, wl_data_source.cancelled may still be emitted afterwards
 	// if the drop destination does not accept any mime type.
 	//
-	// However, this event might however not be received if the compositor
-	// cancelled the drag-and-drop operation before this event could happen.
+	// However, this event might not be received if the compositor cancelled
+	// the drag-and-drop operation before this event could happen.
 	//
 	// Note that the data_source may still be used in the future and should
 	// not be destroyed here.
@@ -1176,7 +1252,7 @@ type DataSourceListener struct {
 	// The most recent action received is always the valid one. The chosen
 	// action may change alongside negotiation (e.g. an "ask" action can turn
 	// into a "move" operation), so the effects of the final action must
-	// always be applied in wl_data_offer.dnd_finished.
+	// always be applied in wl_data_source.dnd_finished.
 	//
 	// Clients can trigger cursor surface changes from this point, so
 	// they reflect the current action.
@@ -1501,6 +1577,11 @@ var DataDeviceInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchDataDeviceDataOffer, dispatchDataDeviceEnter, dispatchDataDeviceLeave, dispatchDataDeviceMotion, dispatchDataDeviceDrop, dispatchDataDeviceSelection},
 	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_data_device",
+}
+
+// Destroy renders the DataDevice inert and prepares to recycle its ID.
+func (o *DataDevice) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 func errorStrDataDevice(code uint32) string {
@@ -1871,6 +1952,22 @@ func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 		M.DebugRequest(O.GetDisplay(), "get_data_device", NewId(R), Object(seat))
 	}
 	return DataDevice(R)
+}
+
+// # Destroy wl_data_device_manager
+//
+// This request destroys the wl_data_device_manager. This has no effect on any other
+// objects.
+func (S *DataDeviceManager) Release() {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "release")
+	}
+	O.Destroy()
 }
 
 // # Create desktop-style surfaces
@@ -2541,11 +2638,12 @@ const (
 	SurfaceErrorInvalidSize       SurfaceError = 2 // Buffer size is invalid
 	SurfaceErrorInvalidOffset     SurfaceError = 3 // Buffer offset is invalid
 	SurfaceErrorDefunctRoleObject SurfaceError = 4 // Surface was destroyed before its role object
+	SurfaceErrorNoBuffer          SurfaceError = 5 // No buffer was attached
 )
 
-const strSurfaceError = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_object"
+const strSurfaceError = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_objectno_buffer"
 
-var idxSurfaceError = [...]uint8{0, 13, 30, 42, 56, 75}
+var idxSurfaceError = [...]uint8{0, 13, 30, 42, 56, 75, 84}
 
 func (v SurfaceError) String() string {
 	if v < 0 || v >= SurfaceError(len(idxSurfaceError)-1) {
@@ -2711,9 +2809,11 @@ func (S *Surface) Destroy() {
 // If a pending wl_buffer has been committed to more than one wl_surface,
 // the delivery of wl_buffer.release events becomes undefined. A well
 // behaved client should not rely on wl_buffer.release events in this
-// case. Alternatively, a client could create multiple wl_buffer objects
-// from the same backing storage or use a protocol extension providing
-// per-commit release notifications.
+// case. Instead, clients hitting this case should use
+// wl_surface.get_release or use a protocol extension providing per-commit
+// release notifications (if none of these options are available, a
+// fallback can be implemented by creating multiple wl_buffer objects from
+// the same backing storage).
 //
 // Destroying the wl_buffer after wl_buffer.release does not change
 // the surface contents. Destroying the wl_buffer before wl_buffer.release
@@ -2911,21 +3011,48 @@ func (S *Surface) SetInputRegion(region Region) {
 // etc.) is double-buffered. Protocol requests modify the pending state,
 // as opposed to the active state in use by the compositor.
 //
-// A commit request atomically creates a content update from the pending
-// state, even if the pending state has not been touched. The content
-// update is placed in a queue until it becomes active. After commit, the
-// new pending state is as documented for each related request.
-//
-// When the content update is applied, the wl_buffer is applied before all
-// other state. This means that all coordinates in double-buffered state
-// are relative to the newly attached wl_buffers, except for
-// wl_surface.attach itself. If there is no newly attached wl_buffer, the
-// coordinates are relative to the previous content update.
-//
 // All requests that need a commit to become effective are documented
 // to affect double-buffered state.
 //
 // Other interfaces may add further double-buffered surface state.
+//
+// A commit request atomically creates a Content Update (CU) from the
+// pending state, even if the pending state has not been touched. The
+// content update is placed at the end of a per-surface queue until it
+// becomes active. After commit, the new pending state is as documented for
+// each related request.
+//
+// A CU is either a Desync Content Update (DCU) or a Sync Content Update
+// (SCU). If the surface is effectively synchronized at the commit request,
+// it is a SCU, otherwise a DCU.
+//
+// When a surface transitions from effectively synchronized to effectively
+// desynchronized, all SCUs in its queue which are not reachable by any
+// DCU become DCUs and dependency edges from outside the queue to these CUs
+// are removed.
+//
+// See wl_subsurface for the definition of 'effectively synchronized' and
+// 'effectively desynchronized'.
+//
+// When a CU is placed in the queue, the CU has a dependency on the CU in
+// front of it and to the SCU at end of the queue of every direct child
+// surface if that SCU exists and does not have another dependent. This can
+// form a directed acyclic graph of CUs with dependencies as edges.
+//
+// In addition to surface state, the CU can have constraints that must be
+// satisfied before it can be applied. Other interfaces may add CU
+// constraints.
+//
+// All DCUs which do not have a SCU in front of themselves in their queue,
+// are candidates. If the graph that's reachable by a candidate does not
+// have any unsatisfied constraints, the entire graph must be applied
+// atomically.
+//
+// When a CU is applied, the wl_buffer is applied before all other state.
+// This means that all coordinates in double-buffered state are relative to
+// the newly attached wl_buffers, except for wl_surface.attach itself. If
+// there is no newly attached wl_buffer, the coordinates are relative to
+// the previous content update.
 func (S *Surface) Commit() {
 	O := (*Object)(S)
 	M := NewMessage(0)
@@ -3098,6 +3225,39 @@ func (S *Surface) Offset(x int32, y int32) {
 	}
 }
 
+// # Get a release callback
+//
+// Create a callback for the release of the buffer attached by the client
+// with wl_surface.attach.
+//
+// The compositor will release the buffer when it has finished its usage of
+// the underlying storage for the relevant commit. Once the client receives
+// this event, and assuming the associated buffer is not pending release
+// from other wl_surface.commit requests, the client can safely re-use the
+// buffer.
+//
+// Release callbacks are double-buffered state, and will be associated
+// with the pending buffer at wl_surface.commit time.
+//
+// The callback_data passed in the wl_callback.done event is unused and
+// is always zero.
+//
+// Sending this request without attaching a non-null buffer in the same
+// content update is a protocol error. The compositor will send the
+// no_buffer error in this case.
+func (S *Surface) GetRelease() Callback {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	R := M.WriteNewIdStatic(*O, &CallbackInterface)
+	M.WriteHeader(O.GetId(), 11)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "get_release", NewId(R))
+	}
+	return Callback(R)
+}
+
 // # Group of input devices
 //
 // A seat is a group of keyboards, pointer and touch devices. This
@@ -3149,7 +3309,7 @@ type SeatListener struct {
 	// shared across processes to refer to a specific wl_seat global.
 	//
 	// The name event is sent after binding to the seat global, and should be sent
-	// before announcing capabilities. This event only sent once per seat object,
+	// before announcing capabilities. This event is only sent once per seat object,
 	// and the name does not change over the lifetime of the wl_seat global.
 	//
 	// Compositors may re-use the same seat name if the wl_seat global is
@@ -3166,6 +3326,11 @@ var SeatInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchSeatCapabilities, dispatchSeatName},
 	NumFd:    []int{0, 0},
 	Name:     "wl_seat",
+}
+
+// Destroy renders the Seat inert and prepares to recycle its ID.
+func (o *Seat) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 func errorStrSeat(code uint32) string {
@@ -3390,7 +3555,7 @@ type PointerListener struct {
 	//
 	// Mouse button click and release notifications.
 	//
-	// The location of the click is given by the last motion or
+	// The location of the click is given by the last motion, warp or
 	// enter event.
 	// The time argument is a timestamp with millisecond
 	// granularity, with an undefined base.
@@ -3609,6 +3774,23 @@ type PointerListener struct {
 	// guaranteed.
 	AxisRelativeDirection func(data any, self Pointer, axis PointerAxis, direction PointerAxisRelativeDirection) error
 
+	// # Pointer warp event
+	//
+	// Notification of pointer location change within a surface.
+	//
+	// This location change is not due to events on the input device,
+	// but because either the surface under the pointer was moved and
+	// thus the relative position of the pointer changed, or because
+	// the compositor changed the pointer position in response to an
+	// event like pointer confinement being exited.
+	//
+	// The arguments surface_x and surface_y are the location relative to
+	// the focused surface.
+	//
+	// This event must not occur in the same wl_pointer.frame as a
+	// wl_pointer.enter or wl_pointer.motion event.
+	Warp func(data any, self Pointer, surfaceX float64, surfaceY float64) error
+
 	// Unexported. Forbids unkeyed struct initialization.
 	_ struct{}
 }
@@ -3616,9 +3798,14 @@ type PointerListener struct {
 // Note: Do not modify this variable.
 var PointerInterface = Interface{
 	ErrorStr: errorStrPointer,
-	Dispatch: []func(Object, Message) error{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection},
-	NumFd:    []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	Dispatch: []func(Object, Message) error{dispatchPointerEnter, dispatchPointerLeave, dispatchPointerMotion, dispatchPointerButton, dispatchPointerAxis, dispatchPointerFrame, dispatchPointerAxisSource, dispatchPointerAxisStop, dispatchPointerAxisDiscrete, dispatchPointerAxisValue120, dispatchPointerAxisRelativeDirection, dispatchPointerWarp},
+	NumFd:    []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_pointer",
+}
+
+// Destroy renders the Pointer inert and prepares to recycle its ID.
+func (o *Pointer) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 func errorStrPointer(code uint32) string {
@@ -4071,6 +4258,34 @@ func dispatchPointerAxisRelativeDirection(O Object, M Message) error {
 	return R
 }
 
+func dispatchPointerWarp(O Object, M Message) error {
+	surfaceX, err := M.ReadFixed()
+	if err != nil {
+		return err
+	}
+	surfaceY, err := M.ReadFixed()
+	if err != nil {
+		return err
+	}
+
+	L, K := O.GetListener().(PointerListener)
+	if !K && O.Debug() {
+		M.DebugEvent(O.GetDisplay(), true, "warp", surfaceX, surfaceY)
+		return nil
+	}
+
+	F := L.Warp
+	if O.Debug() {
+		M.DebugEvent(O.GetDisplay(), F == nil, "warp", surfaceX, surfaceY)
+	}
+
+	var R error
+	if F != nil {
+		R = F(O.GetData(), Pointer(O), surfaceX, surfaceY)
+	}
+	return R
+}
+
 // # Set the pointer surface
 //
 // Set the pointer surface, i.e., the surface that contains the
@@ -4268,6 +4483,11 @@ var KeyboardInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchKeyboardKeymap, dispatchKeyboardEnter, dispatchKeyboardLeave, dispatchKeyboardKey, dispatchKeyboardModifiers, dispatchKeyboardRepeatInfo},
 	NumFd:    []int{1, 0, 0, 0, 0, 0},
 	Name:     "wl_keyboard",
+}
+
+// Destroy renders the Keyboard inert and prepares to recycle its ID.
+func (o *Keyboard) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 // SetListener sets the event listener for the Keyboard. Overwriting an existing
@@ -4613,7 +4833,7 @@ type TouchListener struct {
 	// of the ellipse, while the minor axis length describes the shorter
 	// diameter. Major and minor are orthogonal and both are specified in
 	// surface-local coordinates. The center of the ellipse is always at the
-	// touchpoint location as reported by wl_touch.down or wl_touch.move.
+	// touchpoint location as reported by wl_touch.down or wl_touch.motion.
 	//
 	// This event is only sent by the compositor if the touch device supports
 	// shape reports. The client has to make reasonable assumptions about the
@@ -4657,6 +4877,11 @@ var TouchInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchTouchDown, dispatchTouchUp, dispatchTouchMotion, dispatchTouchFrame, dispatchTouchCancel, dispatchTouchShape, dispatchTouchOrientation},
 	NumFd:    []int{0, 0, 0, 0, 0, 0, 0},
 	Name:     "wl_touch",
+}
+
+// Destroy renders the Touch inert and prepares to recycle its ID.
+func (o *Touch) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 // SetListener sets the event listener for the Touch. Overwriting an existing
@@ -5053,6 +5278,11 @@ var OutputInterface = Interface{
 	Dispatch: []func(Object, Message) error{dispatchOutputGeometry, dispatchOutputMode, dispatchOutputDone, dispatchOutputScale, dispatchOutputName, dispatchOutputDescription},
 	NumFd:    []int{0, 0, 0, 0, 0, 0},
 	Name:     "wl_output",
+}
+
+// Destroy renders the Output inert and prepares to recycle its ID.
+func (o *Output) Destroy() {
+	(*Object)(o).Destroy()
 }
 
 // SetListener sets the event listener for the Output. Overwriting an existing
@@ -5521,23 +5751,9 @@ func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfac
 // hidden, or if a NULL wl_buffer is applied. These rules apply
 // recursively through the tree of surfaces.
 //
-// The behaviour of a wl_surface.commit request on a sub-surface
-// depends on the sub-surface's mode. The possible modes are
-// synchronized and desynchronized, see methods
-// wl_subsurface.set_sync and wl_subsurface.set_desync. Synchronized
-// mode caches the wl_surface state to be applied when the parent's
-// state gets applied, and desynchronized mode applies the pending
-// wl_surface state directly. A sub-surface is initially in the
-// synchronized mode.
-//
-// Sub-surfaces also have another kind of state, which is managed by
-// wl_subsurface requests, as opposed to wl_surface requests. This
-// state includes the sub-surface position relative to the parent
-// surface (wl_subsurface.set_position), and the stacking order of
-// the parent and its sub-surfaces (wl_subsurface.place_above and
-// .place_below). This state is applied when the parent surface's
-// wl_surface state is applied, regardless of the sub-surface's mode.
-// As the exception, set_sync and set_desync are effective immediately.
+// A sub-surface can be in one of two modes. The possible modes are
+// synchronized and desynchronized, see methods wl_subsurface.set_sync and
+// wl_subsurface.set_desync.
 //
 // The main surface can be thought to be always in desynchronized mode,
 // since it does not have a parent in the sub-surfaces sense.
@@ -5548,6 +5764,15 @@ func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfac
 // tree of surfaces. This means, that one can set a sub-surface into
 // synchronized mode, and then assume that all its child and grand-child
 // sub-surfaces are synchronized, too, without explicitly setting them.
+//
+// If a surface behaves as in synchronized mode, it is effectively
+// synchronized, otherwise it is effectively desynchronized.
+//
+// A sub-surface is initially in the synchronized mode.
+//
+// The wl_subsurface interface has requests which modify double-buffered
+// state of the parent surface (wl_subsurface.set_position, .place_above and
+// .place_below).
 //
 // Destroying a sub-surface takes effect immediately. If you need to
 // synchronize the removal of a sub-surface to the parent surface update,
@@ -5612,20 +5837,18 @@ func (S *Subsurface) Destroy() {
 
 // # Reposition the sub-surface
 //
-// This schedules a sub-surface position change.
+// This sets the position of the sub-surface, relative to the parent
+// surface.
+//
 // The sub-surface will be moved so that its origin (top left
 // corner pixel) will be at the location x, y of the parent surface
 // coordinate system. The coordinates are not restricted to the parent
 // surface area. Negative values are allowed.
 //
-// The scheduled coordinates will take effect whenever the state of the
-// parent surface is applied.
-//
-// If more than one set_position request is invoked by the client before
-// the commit of the parent surface, the position of a new request always
-// replaces the scheduled position from any previous request.
-//
 // The initial position is 0, 0.
+//
+// Position is double-buffered state on the parent surface, see
+// wl_subsurface and wl_surface.commit for more information.
 func (S *Subsurface) SetPosition(x int32, y int32) {
 	O := (*Object)(S)
 	M := NewMessage(0)
@@ -5647,13 +5870,11 @@ func (S *Subsurface) SetPosition(x int32, y int32) {
 // parent surface. Using any other surface, including this sub-surface,
 // will cause a protocol error.
 //
-// The z-order is double-buffered. Requests are handled in order and
-// applied immediately to a pending state. The final pending state is
-// copied to the active state the next time the state of the parent
-// surface is applied.
-//
 // A new sub-surface is initially added as the top-most in the stack
 // of its siblings and parent.
+//
+// Z-order is double-buffered state on the parent surface, see
+// wl_subsurface and wl_surface.commit for more information.
 func (S *Subsurface) PlaceAbove(sibling Surface) {
 	O := (*Object)(S)
 	M := NewMessage(0)
@@ -5669,6 +5890,7 @@ func (S *Subsurface) PlaceAbove(sibling Surface) {
 // # Restack the sub-surface
 //
 // The sub-surface is placed just below the reference surface.
+//
 // See wl_subsurface.place_above.
 func (S *Subsurface) PlaceBelow(sibling Surface) {
 	O := (*Object)(S)
@@ -5685,18 +5907,9 @@ func (S *Subsurface) PlaceBelow(sibling Surface) {
 // # Set sub-surface to synchronized mode
 //
 // Change the commit behaviour of the sub-surface to synchronized
-// mode, also described as the parent dependent mode.
+// mode.
 //
-// In synchronized mode, wl_surface.commit on a sub-surface will
-// accumulate the committed state in a cache, but the state will
-// not be applied and hence will not change the compositor output.
-// The cached state is applied to the sub-surface immediately after
-// the parent surface's state is applied. This ensures atomic
-// updates of the parent and all its synchronized sub-surfaces.
-// Applying the cached state will invalidate the cache, so further
-// parent surface commits do not (re-)apply old state.
-//
-// See wl_subsurface for the recursive effect of this mode.
+// See wl_subsurface and wl_surface.commit for more information.
 func (S *Subsurface) SetSync() {
 	O := (*Object)(S)
 	M := NewMessage(0)
@@ -5711,24 +5924,9 @@ func (S *Subsurface) SetSync() {
 // # Set sub-surface to desynchronized mode
 //
 // Change the commit behaviour of the sub-surface to desynchronized
-// mode, also described as independent or freely running mode.
+// mode.
 //
-// In desynchronized mode, wl_surface.commit on a sub-surface will
-// apply the pending state directly, without caching, as happens
-// normally with a wl_surface. Calling wl_surface.commit on the
-// parent surface has no effect on the sub-surface's wl_surface
-// state. This mode allows a sub-surface to be updated on its own.
-//
-// If cached state exists when wl_surface.commit is called in
-// desynchronized mode, the pending state is added to the cached
-// state, and applied as a whole. This invalidates the cache.
-//
-// Note: even if a sub-surface is set to desynchronized, a parent
-// sub-surface may override it to behave as synchronized. For details,
-// see wl_subsurface.
-//
-// If a surface's parent surface behaves as desynchronized, then
-// the cached state is applied on set_desync.
+// See wl_subsurface and wl_surface.commit for more information.
 func (S *Subsurface) SetDesync() {
 	O := (*Object)(S)
 	M := NewMessage(0)
@@ -5748,10 +5946,34 @@ type Fixes Object
 
 // Note: Do not modify this variable.
 var FixesInterface = Interface{
-	ErrorStr: nil,
+	ErrorStr: errorStrFixes,
 	Dispatch: nil,
 	NumFd:    nil,
 	Name:     "wl_fixes",
+}
+
+func errorStrFixes(code uint32) string {
+	return FixesError(code).String()
+}
+
+// # wl_fixes error values
+//
+// These errors can be emitted in response to wl_fixes requests.
+type FixesError int32
+
+const (
+	FixesErrorInvalidAckRemove FixesError = 0 // Unknown global or the global is not removed
+)
+
+const strFixesError = "invalid_ack_remove"
+
+var idxFixesError = [...]uint8{0, 18}
+
+func (v FixesError) String() string {
+	if v < 0 || v >= FixesError(len(idxFixesError)-1) {
+		return fmt.Sprintf("FixesError(%d)", v)
+	}
+	return strFixesError[idxFixesError[v]:idxFixesError[v+1]]
 }
 
 // Destroys this object
@@ -5787,5 +6009,42 @@ func (S *Fixes) DestroyRegistry(registry Registry) {
 
 	if O.Debug() {
 		M.DebugRequest(O.GetDisplay(), "destroy_registry", Object(registry))
+	}
+}
+
+// # Acknowledge global removal
+//
+// Acknowledge the removal of the specified global.
+//
+// If no global with the specified name exists or the global is not removed,
+// the wl_fixes.invalid_ack_remove protocol error will be posted.
+//
+// Due to the Wayland protocol being asynchronous, the wl_global objects
+// cannot be destroyed immediately. For example, if a wl_global is removed
+// and a client attempts to bind that global around same time, it can
+// result in a protocol error due to an unknown global name in the bind
+// request.
+//
+// In order to avoid crashing clients, the compositor should remove the
+// wl_global once it is guaranteed that no more bind requests will come.
+//
+// The wl_fixes.ack_global_remove() request is used to signal to the
+// compositor that the client will not bind the given global anymore. After
+// all clients acknowledge the removal of the global, the compositor can
+// safely destroy it.
+//
+// The client must call the wl_fixes.ack_global_remove() request in
+// response to a wl_registry.global_remove() event even if it did not bind
+// the corresponding global.
+func (S *Fixes) AckGlobalRemove(registry Registry, name uint32) {
+	O := (*Object)(S)
+	M := NewMessage(0)
+	M.WriteObject(Object(registry), false)
+	M.WriteUint(name)
+	M.WriteHeader(O.GetId(), 2)
+	O.Enqueue(M)
+
+	if O.Debug() {
+		M.DebugRequest(O.GetDisplay(), "ack_global_remove", Object(registry), name)
 	}
 }

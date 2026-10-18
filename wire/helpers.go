@@ -1,0 +1,143 @@
+package wire
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Wrapper provides a typed wrapper around raw object data. A Wrapper of one
+// type cannot be casted into a wrapper of another type.
+type Wrapper[T Type] struct {
+	// Marker field to prevent different types of Wrappers from being casted
+	// into one another.
+	_ [0]*T
+
+	// Object data.
+	raw *Object
+}
+
+// Type provides information about a single Wayland interface.
+type Type interface {
+	// Interface returns the definition for a Wayland protocol interface.
+	//
+	// The returned value must not be modified.
+	Interface() *Interface
+}
+
+// IsWrapper is a constraint that permits any [Wrapper] type.
+type IsWrapper[T Type] interface {
+	~struct {
+		_   [0]*T
+		raw *Object
+	}
+}
+
+// FmtEnumInt creates a formatted string representation of a signed Wayland
+// enum with the given integer value.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func FmtEnumInt(typ string, val int32) string {
+	b := strings.Builder{}
+	b.Grow(len(typ) + 13) // name, 2 parentheses, 10 digits, sign
+
+	b.WriteString(typ)
+	b.WriteByte('(')
+	b.WriteString(strconv.FormatInt(int64(val), 10))
+	b.WriteByte(')')
+
+	return b.String()
+}
+
+// FmtEnumUint creates a formatted string representation of an unsigned Wayland
+// enum with the given integer value.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func FmtEnumUint(typ string, val uint32) string {
+	b := strings.Builder{}
+	b.Grow(len(typ) + 12) // name, 2 parentheses, 10 digits
+
+	b.WriteString(typ)
+	b.WriteString("(0x")
+	b.WriteString(strconv.FormatUint(uint64(val), 16))
+	b.WriteByte(')')
+
+	return b.String()
+}
+
+// NewIdChild creates a new Wayland object with the given interface as a child
+// of o, writes the appropriate arguments to the provided [Builder], and returns
+// the new object.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, o *Object) T {
+	var v U
+	iface := v.Interface()
+
+	o, err := c.AddChild(o, iface, 0)
+	if err != nil {
+		c.setErr(err)
+	}
+
+	b.WriteUint(o.id)
+	return Wrap[T](o)
+}
+
+// NewIdDyn creates a new Wayland object with the given interface and version,
+// writes the appropriate arguments to the provided [Builder], and returns the
+// new object.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func NewIdDyn[T IsWrapper[U], U Type](c *Conn, b Builder, version uint32) T {
+	var v U
+	iface := v.Interface()
+
+	o, err := c.AddDynamic(iface, version, 0)
+	if err != nil {
+		c.setErr(err)
+	}
+
+	b.WriteString(&v.Interface().Name)
+	b.WriteUint(version)
+	b.WriteUint(o.id)
+	return Wrap[T](o)
+}
+
+// Write extracts the finished message from the provided [Builder] and writes it
+// to c.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func Write(c *Conn, o *Object, b Builder, op uint16, fd []int) {
+	m, err := b.Message(o.id, op, fd)
+	if err != nil {
+		c.setErrFmt("marshal: %w", err)
+		return
+	}
+
+	_ = c.Write(m)
+}
+
+// Prologue returns some basic information needed by generated code for
+// processing events and requests.
+func Prologue[T IsWrapper[U], U Type](obj T) (o *Object, c *Conn, b Builder, dbg bool) {
+	o = Unwrap(obj)
+	c = o.conn
+	b.Start()
+	dbg = o.conn.dbg
+
+	return o, c, b, dbg
+}
+
+// Unwrap returns a pointer to the object data contained in obj.
+func Unwrap[T IsWrapper[U], U Type](obj T) *Object {
+	return Wrapper[U](obj).raw
+}
+
+// Wrap returns a typed wrapper for the object data contained in raw.
+func Wrap[T IsWrapper[U], U Type](raw *Object) T {
+	return T(Wrapper[U]{raw: raw})
+}

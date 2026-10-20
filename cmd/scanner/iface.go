@@ -165,7 +165,7 @@ func (c *IfaceCtx) Req(r *meta.Request, opcode int) {
 			if arg.Interface == "" {
 				c.Str("R = wire.NewIdDyn[T](C, M, version)\n")
 			} else {
-				ident, ok := c.Ident(arg.Interface, true)
+				ident, ok := c.GoIface(arg.Interface)
 				if !ok {
 					exitf("failed to resolve interface %q", arg.Interface)
 				}
@@ -261,7 +261,7 @@ func (c *IfaceCtx) argType(arg meta.Arg) string {
 			return "*wire.Object"
 		}
 
-		typ, ok := c.Ident(arg.Interface, true)
+		typ, ok := c.GoIface(arg.Interface)
 		if !ok {
 			exitf("no Go type for %q", arg.Interface)
 		}

@@ -53,9 +53,6 @@ type Opts struct {
 
 	// Imports contains a mapping of namespaces to Go package paths.
 	Imports map[string]string
-
-	// Whether doc links to other packages are prohibited.
-	NoForeignDoc bool
 }
 
 // defaultImportsCsv contains the default imports.csv file, with paths for wl
@@ -138,7 +135,6 @@ func readOpts() (opts Opts, err error) {
 	var imports string
 	flag.StringVar(&opts.Namespace, "namespace", "wl", "namespace for wayland protocol objects")
 	flag.StringVar(&imports, "imports", "", "path to imports CSV file")
-	flag.BoolVar(&opts.NoForeignDoc, "noforeigndoc", true, "whether foreign doc links are allowed")
 
 	flag.Parse()
 	args := flag.Args()

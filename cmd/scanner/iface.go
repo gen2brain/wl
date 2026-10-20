@@ -303,6 +303,7 @@ func (c *IfaceCtx) reqSignature(r *meta.Request) (args string, dbgArgs string, t
 				ret = "T"
 			} else {
 				ret = typ
+				dbg = append(dbg, "(*wire.NewId)(wire.Unwrap(R))")
 			}
 		} else {
 			raw = append(raw, fmt.Sprintf("%s %s", name, typ))

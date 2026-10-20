@@ -1,15 +1,10 @@
 package wire
 
-// Note that this file does not contain all of the methods present on [Conn],
-// and that `helpers.go` has a few more which are intended exclusively for use
-// in generated code and not the hand-written parts of the main wl package.
-
 import (
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,17 +12,6 @@ import (
 )
 
 // Conn contains all of the state associated with a Wayland connection.
-//
-// A failure (i.e. a non-nil error return) from any of the following methods is
-// fatal:
-//
-//   - [Conn.Dispatch]
-//   - [Conn.Flush]
-//   - [Conn.Write]
-//
-// Any errors returned by these methods are "sticky" and will be returned
-// immediately on any future calls. Once a fatal error occurs, the Conn should
-// be closed as no future action is possible.
 type Conn struct {
 	unix *net.UnixConn // Unix socket
 	gen  uint64        // Generation index for new objects
@@ -69,72 +53,6 @@ const (
 	maxFdsOut = 28
 )
 
-// AddChild attempts to create a new [Object] parented by p with the given
-// iface. iface must not be nil.
-//
-// If id == 0, the object is assumed to be created by the client (i.e. it is the
-// result of a request and *not* an event) and automatically assigned an
-// available ID from the client object ID range, if one exists.
-//
-// If id != 0, the object *must* be created by the server (i.e. its ID must be
-// within the server object ID range.)
-func (c *Conn) AddChild(p *Object, iface *Interface, id uint32) (*Object, error) {
-	if iface == nil {
-		panic("AddChild called with nil iface")
-	}
-
-	o := &Object{
-		conn:    c,
-		iface:   iface,
-		version: p.version,
-		id:      id,
-		g:       gflags(c.nextGen()),
-	}
-
-	if id == 0 {
-		return o, c.obj.InsertNew(o)
-	} else {
-		return o, c.obj.InsertAt(o)
-	}
-}
-
-// AddDynamic attempts to create a new [Object] with the given iface, version,
-// and id.
-//
-// All of the following conditions are illegal and will result in a panic:
-//
-//   - iface == nil
-//   - version == 0
-//   - id >= [IdServerStart]
-//
-// If id == 0, the object will be automatically assigned an available ID from
-// the client object ID range, if one exists.
-func (c *Conn) AddDynamic(iface *Interface, version uint32, id uint32) (*Object, error) {
-	if iface == nil {
-		panic("AddDynamic called with iface == nil")
-	}
-	if version == 0 {
-		panic("AddDynamic called with version == 0")
-	}
-	if id >= IdServerStart {
-		panic("AddDynamic called with server object ID")
-	}
-
-	o := &Object{
-		conn:    c,
-		iface:   iface,
-		version: version,
-		id:      id,
-		g:       gflags(c.nextGen()),
-	}
-
-	if id == 0 {
-		return o, c.obj.InsertNew(o)
-	} else {
-		return o, c.obj.InsertAt(o)
-	}
-}
-
 // Lookup attempts to retrieve one or more objects from c that were passed as
 // arguments in an event, using out as the backing storage for the resulting
 // objects.
@@ -172,11 +90,6 @@ func (c *Conn) Lookup(objects []uint32, out []*Object) ([]*Object, error) {
 	}
 
 	return out, nil
-}
-
-// Debug reports whether debug logging is enabled for c.
-func (c *Conn) Debug() bool {
-	return c.dbg
 }
 
 // DebugEvent prints a log message describing the given args as an event
@@ -304,27 +217,82 @@ func (c *Conn) SetReadDeadline(t time.Time) error {
 	return c.unix.SetReadDeadline(t)
 }
 
-// Write appends m to c's write queue to be sent to the Wayland server upon the
-// next call to [Conn.Flush].
+// addChild attempts to create a new [Object] parented by p with the given
+// iface. iface must not be nil.
 //
-// A non-nil error return is fatal and indicates that c can no longer be used.
-func (c *Conn) Write(m Message) error {
-	if c.err != nil {
-		return c.err
+// If id == 0, the object is assumed to be created by the client (i.e. it is the
+// result of a request and *not* an event) and automatically assigned an
+// available ID from the client object ID range, if one exists.
+//
+// If id != 0, the object *must* be created by the server (i.e. its ID must be
+// within the server object ID range.)
+func (c *Conn) addChild(p *Object, iface *Interface, id uint32) *Object {
+	if iface == nil {
+		panic("AddChild called with nil iface")
 	}
 
-	c.wq.buf = append(c.wq.buf, m.Data...)
-
-	if len(m.Fd) > 0 {
-		nfd, err := dupAll(m.Fd)
-		if err != nil {
-			return c.setErrFmt("dup file descriptors: %w", err)
-		}
-
-		c.wq.fd = append(c.wq.fd, nfd...)
+	o := &Object{
+		conn:    c,
+		iface:   iface,
+		version: p.version,
+		id:      id,
+		g:       gflags(c.nextGen()),
 	}
 
-	return nil
+	var err error
+	if id == 0 {
+		err = c.obj.InsertNew(o)
+	} else {
+		err = c.obj.InsertAt(o)
+	}
+
+	if err != nil {
+		c.setErrFmt("add child object: %w", err)
+	}
+	return o
+}
+
+// addDynamic attempts to create a new [Object] with the given iface, version,
+// and id.
+//
+// All of the following conditions are illegal and will result in a panic:
+//
+//   - iface == nil
+//   - version == 0
+//   - id >= [IdServerStart]
+//
+// If id == 0, the object will be automatically assigned an available ID from
+// the client object ID range, if one exists.
+func (c *Conn) addDynamic(iface *Interface, version uint32, id uint32) *Object {
+	if iface == nil {
+		panic("AddDynamic called with iface == nil")
+	}
+	if version == 0 {
+		panic("AddDynamic called with version == 0")
+	}
+	if id >= IdServerStart {
+		panic("AddDynamic called with server object ID")
+	}
+
+	o := &Object{
+		conn:    c,
+		iface:   iface,
+		version: version,
+		id:      id,
+		g:       gflags(c.nextGen()),
+	}
+
+	var err error
+	if id == 0 {
+		err = c.obj.InsertNew(o)
+	} else {
+		err = c.obj.InsertAt(o)
+	}
+
+	if err != nil {
+		c.setErrFmt("add dynamic object: %w", err)
+	}
+	return o
 }
 
 // dispatch dispatches any available events in c's read queue.
@@ -344,10 +312,10 @@ func (c *Conn) dispatch() (int, error) {
 		id, op, sz := h.Id(), int(h.Op()), int(h.Len())
 		o := c.obj.Get(id)
 		if o == nil {
-			return n, c.setErrFmt("%w: %d", ErrIdInvalid, id)
+			return n, fmt.Errorf("%w: %d", ErrIdInvalid, id)
 		}
 		if op >= len(o.iface.NumFd) {
-			return n, c.setErrFmt("%w: %s@%d (%d)", ErrOpInvalid, o.iface.Name, id, op)
+			return n, fmt.Errorf("%w: %s@%d (%d)", ErrOpInvalid, o.iface.Name, id, op)
 		}
 
 		// Check whether all of the data for the message is available, or if
@@ -470,86 +438,29 @@ func (c *Conn) setErrFmt(format string, a ...any) error {
 	return c.err
 }
 
-// FileConn attempts to create a new [Conn] from file.
-//
-// FileConn will not close file. It is the caller's responsibility to do so.
-func FileConn(file *os.File) (*Conn, error) {
-	raw, err := net.FileConn(file)
-	if err != nil {
-		return nil, fmt.Errorf("convert to net.Conn: %w", err)
+// write appends m to c's write queue to be sent to the Wayland server upon the
+// next call to [Conn.Flush].
+func (c *Conn) write(m Message) error {
+	if c.err != nil {
+		return c.err
 	}
 
-	unix, ok := raw.(*net.UnixConn)
-	if !ok {
-		raw.Close()
-		return nil, fmt.Errorf("wrong connection type (%t)", raw)
-	}
+	c.wq.buf = append(c.wq.buf, m.Data...)
 
-	return newConnWith(unix), nil
-}
-
-// NewConn attempts to create a new [Conn]. The rules for creating the
-// connection are as follows:
-//
-//  1. If the WAYLAND_SOCKET environment variable is set, its value will be
-//     interpreted as the number of a file descriptor for an already opened
-//     Unix socket.
-//  2. If name is non-empty, it will be used as the location for the socket. If
-//     name is an absolute path (i.e. it begins with '/'), then it will be used
-//     as-is. Otherwise, it will be prefixed with the value of the
-//     XDG_RUNTIME_DIR environment variable.
-//  3. If name is empty, the value of the WAYLAND_DISPLAY environment variable
-//     will be used. If that is empty, then "wayland-0" will be used. The same
-//     rules about resolving relative paths apply in this case.
-func NewConn(name string) (*Conn, error) {
-	if socket, ok := os.LookupEnv("WAYLAND_SOCKET"); ok {
-		val, err := strconv.ParseInt(socket, 10, 64)
+	if len(m.Fd) > 0 {
+		nfd, err := dupAll(m.Fd)
 		if err != nil {
-			return nil, fmt.Errorf("parse WAYLAND_SOCKET: %w", err)
+			return fmt.Errorf("dup file descriptors: %w", err)
 		}
 
-		file := os.NewFile(uintptr(val), "WAYLAND_SOCKET")
-		defer file.Close()
-		return FileConn(file)
+		c.wq.fd = append(c.wq.fd, nfd...)
 	}
 
-	if name != "" {
-		return newConn(name)
-	}
-	if display, ok := os.LookupEnv("WAYLAND_DISPLAY"); ok {
-		return newConn(display)
-	}
-	return newConn("wayland-0")
+	return nil
 }
 
-// newConn attempts to create a new [Conn] using the given name. If name is an
-// absolute path (i.e. it begins with '/'), then it will be used as-is.
-// Otherwise, it will be prefixed with the value of the XDG_RUNTIME_DIR
-// environment variable.
-func newConn(name string) (*Conn, error) {
-	if len(name) == 0 {
-		return nil, errors.New("cannot connect to empty socket name")
-	}
-
-	if name[0] != '/' {
-		runtimeDir, ok := os.LookupEnv("XDG_RUNTIME_DIR")
-		if !ok || len(runtimeDir) == 0 || runtimeDir[0] != '/' {
-			return nil, errors.New("XDG_RUNTIME_DIR invalid or not set")
-		}
-
-		name = runtimeDir + "/" + name
-	}
-
-	unix, err := net.DialUnix("unix", nil, &net.UnixAddr{Net: "unix", Name: name})
-	if err != nil {
-		return nil, fmt.Errorf("dial unix: %w", err)
-	}
-
-	return newConnWith(unix), nil
-}
-
-// newConnWith creates a new [Conn] with the given Unix socket.
-func newConnWith(unix *net.UnixConn) *Conn {
+// NewConn creates a new [Conn] with the given Unix socket.
+func NewConn(unix *net.UnixConn) *Conn {
 	c := &Conn{
 		unix: unix,
 	}

@@ -95,15 +95,11 @@ func FmtEnumUint(typ string, val uint32) string {
 //
 // This function exists to simplify generated code which would otherwise inline
 // the contents of this function.
-func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, o *Object) T {
+func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, p *Object) T {
 	var v U
 	iface := v.Interface()
 
-	o, err := c.AddChild(o, iface, 0)
-	if err != nil {
-		c.setErr(err)
-	}
-
+	o := c.addChild(p, iface, 0)
 	b.WriteUint(o.id)
 	return Wrap[T](o)
 }
@@ -118,11 +114,7 @@ func NewIdDyn[T IsWrapper[U], U Type](c *Conn, b Builder, version uint32) T {
 	var v U
 	iface := v.Interface()
 
-	o, err := c.AddDynamic(iface, version, 0)
-	if err != nil {
-		c.setErr(err)
-	}
-
+	o := c.addDynamic(iface, version, 0)
 	b.WriteString(&v.Interface().Name)
 	b.WriteUint(version)
 	b.WriteUint(o.id)
@@ -140,8 +132,9 @@ func Write(c *Conn, o *Object, b Builder, op uint16, fd []int) {
 		c.setErrFmt("marshal: %w", err)
 		return
 	}
-
-	_ = c.Write(m)
+	if err := c.write(m); err != nil {
+		c.setErrFmt("write: %w", err)
+	}
 }
 
 // Prologue returns some basic information needed by generated code for

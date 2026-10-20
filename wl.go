@@ -38,7 +38,11 @@ func (d *Display) Close() error {
 //
 // A non-nil error return is fatal and indicates that d can no longer be used.
 func (d *Display) Dispatch() (int, error) {
-	return wire.Unwrap(*d).Conn().Dispatch()
+	c := wire.Unwrap(*d).Conn()
+	if err := c.Flush(); err != nil {
+		return 0, err
+	}
+	return c.Dispatch()
 }
 
 // Flush writes any buffered outgoing messages to the underlying connection.
@@ -115,6 +119,18 @@ func NewDisplay(name string) (Display, error) {
 		return newDisplay(display)
 	}
 	return newDisplay("wayland-0")
+}
+
+// Interface returns the name for a given Wayland object type as it is sent on
+// the wire. This is useful for binding to registry globals, for example.
+func Interface[T wire.IsWrapper[U], U wire.Type]() string {
+	var v U
+	return v.Interface().Name
+}
+
+// Null returns whether the provided Wayland object is null.
+func Null[T wire.IsWrapper[U], U wire.Type](obj T) bool {
+	return obj == T{}
 }
 
 // fileDisplay attempts to create a new [Display] from file.

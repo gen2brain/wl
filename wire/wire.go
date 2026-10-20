@@ -77,13 +77,13 @@ func (h Header) Id() uint32 {
 // Op returns the opcode of the [Message] associated with h.
 func (h Header) Op() uint16 {
 	oplen := binary.NativeEndian.Uint32(h[4:])
-	return uint16(oplen >> 16)
+	return uint16(oplen & 0xFFFF)
 }
 
 // Len returns the length, in bytes, of the [Message] associated with h.
 func (h Header) Len() uint16 {
 	oplen := binary.NativeEndian.Uint32(h[4:])
-	return uint16(oplen & 0xFFFF)
+	return uint16(oplen >> 16)
 }
 
 // BoundsCheck tests whether n bytes of data remain in m, returning
@@ -237,7 +237,7 @@ func (b *Builder) setHeader(object uint32, opcode uint16) {
 // NewHeader encodes an object ID, opcode, and message length into a [Header].
 func NewHeader(id uint32, op uint16, length uint16) Header {
 	h := Header{}
-	oplen := (uint32(op) << 16) | uint32(length)
+	oplen := (uint32(length) << 16) | uint32(op)
 	binary.NativeEndian.PutUint32(h[:4], id)
 	binary.NativeEndian.PutUint32(h[4:], oplen)
 	return h

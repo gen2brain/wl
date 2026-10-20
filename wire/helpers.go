@@ -162,7 +162,7 @@ func ReadNewId[T IsWrapper[U], U Type](c *Conn, m Message, p *Object) (T, *Objec
 //
 // This function exists to simplify generated code which would otherwise inline
 // the contents of this function.
-func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, p *Object) T {
+func NewIdChild[T IsWrapper[U], U Type](c *Conn, b *Builder, p *Object) T {
 	var v U
 	iface := v.Interface()
 
@@ -177,7 +177,7 @@ func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, p *Object) T {
 //
 // This function exists to simplify generated code which would otherwise inline
 // the contents of this function.
-func NewIdDyn[T IsWrapper[U], U Type](c *Conn, b Builder, version uint32) T {
+func NewIdDyn[T IsWrapper[U], U Type](c *Conn, b *Builder, version uint32) T {
 	var v U
 	iface := v.Interface()
 

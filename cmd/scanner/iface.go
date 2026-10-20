@@ -229,13 +229,13 @@ func (c *IfaceCtx) Req(r *meta.Request, opcode int) {
 			c.Fmt("M.WriteUint(wire.Unwrap(%s).Id())\n", name)
 		case meta.TypeNewId:
 			if arg.Interface == "" {
-				c.Str("R = wire.NewIdDyn[T](C, M, version)\n")
+				c.Str("R = wire.NewIdDyn[T](C, &M, version)\n")
 			} else {
 				ident, ok := c.GoIface(arg.Interface)
 				if !ok {
 					exitf("failed to resolve interface %q", arg.Interface)
 				}
-				c.Fmt("R = wire.NewIdChild[%s](C, M, O)\n", ident)
+				c.Fmt("R = wire.NewIdChild[%s](C, &M, O)\n", ident)
 			}
 		case meta.TypeArray:
 			c.Fmt("M.WriteArray(%s)\n", name)

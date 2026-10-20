@@ -150,7 +150,7 @@ func (S *DisplayListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 func (S *Display) Sync() Callback {
 	O, C, M, D := wire.Prologue(*S)
 	var R Callback
-	R = wire.NewIdChild[Callback](C, M, O)
+	R = wire.NewIdChild[Callback](C, &M, O)
 	wire.Write(C, O, M, 0, nil)
 	if D {
 		wire.DebugRequest(O, "sync", (*wire.NewId)(wire.Unwrap(R)))
@@ -172,7 +172,7 @@ func (S *Display) Sync() Callback {
 func (S *Display) GetRegistry() Registry {
 	O, C, M, D := wire.Prologue(*S)
 	var R Registry
-	R = wire.NewIdChild[Registry](C, M, O)
+	R = wire.NewIdChild[Registry](C, &M, O)
 	wire.Write(C, O, M, 1, nil)
 	if D {
 		wire.DebugRequest(O, "get_registry", (*wire.NewId)(wire.Unwrap(R)))
@@ -330,7 +330,7 @@ func (S *Registry) Bind[T wire.IsWrapper[U], U wire.Type](name uint32, version u
 	O, C, M, D := wire.Prologue(*S)
 	var R T
 	M.WriteUint(name)
-	R = wire.NewIdDyn[T](C, M, version)
+	R = wire.NewIdDyn[T](C, &M, version)
 	wire.Write(C, O, M, 0, nil)
 	if D {
 		wire.DebugRequest(O, "bind", name, (*wire.NewId)(wire.Unwrap(R)))
@@ -436,7 +436,7 @@ func (S *Compositor) Destroy() {
 func (S *Compositor) CreateSurface() Surface {
 	O, C, M, D := wire.Prologue(*S)
 	var R Surface
-	R = wire.NewIdChild[Surface](C, M, O)
+	R = wire.NewIdChild[Surface](C, &M, O)
 	wire.Write(C, O, M, 0, nil)
 	if D {
 		wire.DebugRequest(O, "create_surface", (*wire.NewId)(wire.Unwrap(R)))
@@ -450,7 +450,7 @@ func (S *Compositor) CreateSurface() Surface {
 func (S *Compositor) CreateRegion() Region {
 	O, C, M, D := wire.Prologue(*S)
 	var R Region
-	R = wire.NewIdChild[Region](C, M, O)
+	R = wire.NewIdChild[Region](C, &M, O)
 	wire.Write(C, O, M, 1, nil)
 	if D {
 		wire.DebugRequest(O, "create_region", (*wire.NewId)(wire.Unwrap(R)))
@@ -509,7 +509,7 @@ var shmPoolIface = wire.Interface{
 func (S *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
 	O, C, M, D := wire.Prologue(*S)
 	var R Buffer
-	R = wire.NewIdChild[Buffer](C, M, O)
+	R = wire.NewIdChild[Buffer](C, &M, O)
 	M.WriteInt(offset)
 	M.WriteInt(width)
 	M.WriteInt(height)
@@ -665,7 +665,7 @@ func (S *Shm) CreatePool(fd int, size int32) ShmPool {
 	O, C, M, D := wire.Prologue(*S)
 	F := make([]int, 0, 1)
 	var R ShmPool
-	R = wire.NewIdChild[ShmPool](C, M, O)
+	R = wire.NewIdChild[ShmPool](C, &M, O)
 	F = append(F, fd)
 	M.WriteInt(size)
 	wire.Write(C, O, M, 0, F)
@@ -1864,7 +1864,7 @@ func (S *DataDeviceManager) Destroy() {
 func (S *DataDeviceManager) CreateDataSource() DataSource {
 	O, C, M, D := wire.Prologue(*S)
 	var R DataSource
-	R = wire.NewIdChild[DataSource](C, M, O)
+	R = wire.NewIdChild[DataSource](C, &M, O)
 	wire.Write(C, O, M, 0, nil)
 	if D {
 		wire.DebugRequest(O, "create_data_source", (*wire.NewId)(wire.Unwrap(R)))
@@ -1878,7 +1878,7 @@ func (S *DataDeviceManager) CreateDataSource() DataSource {
 func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 	O, C, M, D := wire.Prologue(*S)
 	var R DataDevice
-	R = wire.NewIdChild[DataDevice](C, M, O)
+	R = wire.NewIdChild[DataDevice](C, &M, O)
 	M.WriteUint(wire.Unwrap(seat).Id())
 	wire.Write(C, O, M, 1, nil)
 	if D {
@@ -1977,7 +1977,7 @@ func (S *Shell) Destroy() {
 func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
 	O, C, M, D := wire.Prologue(*S)
 	var R ShellSurface
-	R = wire.NewIdChild[ShellSurface](C, M, O)
+	R = wire.NewIdChild[ShellSurface](C, &M, O)
 	M.WriteUint(wire.Unwrap(surface).Id())
 	wire.Write(C, O, M, 0, nil)
 	if D {
@@ -2770,7 +2770,7 @@ func (S *Surface) Damage(x int32, y int32, width int32, height int32) {
 func (S *Surface) Frame() Callback {
 	O, C, M, D := wire.Prologue(*S)
 	var R Callback
-	R = wire.NewIdChild[Callback](C, M, O)
+	R = wire.NewIdChild[Callback](C, &M, O)
 	wire.Write(C, O, M, 3, nil)
 	if D {
 		wire.DebugRequest(O, "frame", (*wire.NewId)(wire.Unwrap(R)))
@@ -3074,7 +3074,7 @@ func (S *Surface) Offset(x int32, y int32) {
 func (S *Surface) GetRelease() Callback {
 	O, C, M, D := wire.Prologue(*S)
 	var R Callback
-	R = wire.NewIdChild[Callback](C, M, O)
+	R = wire.NewIdChild[Callback](C, &M, O)
 	wire.Write(C, O, M, 11, nil)
 	if D {
 		wire.DebugRequest(O, "get_release", (*wire.NewId)(wire.Unwrap(R)))
@@ -3243,7 +3243,7 @@ func (S *SeatListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
 func (S *Seat) GetPointer() Pointer {
 	O, C, M, D := wire.Prologue(*S)
 	var R Pointer
-	R = wire.NewIdChild[Pointer](C, M, O)
+	R = wire.NewIdChild[Pointer](C, &M, O)
 	wire.Write(C, O, M, 0, nil)
 	if D {
 		wire.DebugRequest(O, "get_pointer", (*wire.NewId)(wire.Unwrap(R)))
@@ -3264,7 +3264,7 @@ func (S *Seat) GetPointer() Pointer {
 func (S *Seat) GetKeyboard() Keyboard {
 	O, C, M, D := wire.Prologue(*S)
 	var R Keyboard
-	R = wire.NewIdChild[Keyboard](C, M, O)
+	R = wire.NewIdChild[Keyboard](C, &M, O)
 	wire.Write(C, O, M, 1, nil)
 	if D {
 		wire.DebugRequest(O, "get_keyboard", (*wire.NewId)(wire.Unwrap(R)))
@@ -3285,7 +3285,7 @@ func (S *Seat) GetKeyboard() Keyboard {
 func (S *Seat) GetTouch() Touch {
 	O, C, M, D := wire.Prologue(*S)
 	var R Touch
-	R = wire.NewIdChild[Touch](C, M, O)
+	R = wire.NewIdChild[Touch](C, &M, O)
 	wire.Write(C, O, M, 2, nil)
 	if D {
 		wire.DebugRequest(O, "get_touch", (*wire.NewId)(wire.Unwrap(R)))
@@ -5073,7 +5073,7 @@ func (S *Subcompositor) Destroy() {
 func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
 	O, C, M, D := wire.Prologue(*S)
 	var R Subsurface
-	R = wire.NewIdChild[Subsurface](C, M, O)
+	R = wire.NewIdChild[Subsurface](C, &M, O)
 	M.WriteUint(wire.Unwrap(surface).Id())
 	M.WriteUint(wire.Unwrap(parent).Id())
 	wire.Write(C, O, M, 1, nil)

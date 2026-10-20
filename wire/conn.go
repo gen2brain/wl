@@ -296,7 +296,9 @@ func (c *Conn) dispatch() (int, error) {
 		}
 
 		// Dispatch the event.
-		if err := o.disp.Dispatch(o, NewMessage(data, fd)); err != nil {
+		if err := o.disp.Dispatch(o, NewMessage(data, fd), c.dbg); err != nil {
+			// TODO: Don't leak FDs on fail (use a sentinel from Message's
+			// read methods.)
 			return n, c.setErr(&DispatchErr{err})
 		}
 		n += 1

@@ -141,6 +141,21 @@ func Lookup(c *Conn, objects []uint32, out []*Object) ([]*Object, error) {
 	return out, nil
 }
 
+// ReadNewId creates a new Wayland object as a child of p, reading the ID from m
+// and using the given interface, and returns both the wrapped object and the
+// raw object.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func ReadNewId[T IsWrapper[U], U Type](c *Conn, m Message, p *Object) (T, *Object) {
+	var v U
+	iface := v.Interface()
+
+	id := m.ReadUint()
+	o := c.addChild(p, iface, id)
+	return wrapUnchecked[T](o), o
+}
+
 // NewIdChild creates a new Wayland object with the given interface as a child
 // of o, writes the appropriate arguments to the provided [Builder], and returns
 // the new object.
@@ -190,7 +205,7 @@ func Write(c *Conn, o *Object, b Builder, op uint16, fd []int) {
 }
 
 // Prologue returns some basic information needed by generated code for
-// processing events and requests.
+// processing requests.
 //
 // This function exists to simplify generated code which would otherwise inline
 // the contents of this function.

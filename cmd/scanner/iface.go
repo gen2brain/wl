@@ -115,7 +115,31 @@ func (c *IfaceCtx) Type() {
 // Events writes all of the code for the events of the interface, including the
 // [wire.Dispatcher] implementation and a SetDispatcher method.
 func (c *IfaceCtx) Events() {
+	c.Fmt("type %sListener struct{\n", c.pascal)
+	for i, evt := range c.iface.Events {
+		if i > 0 && isMultiline(evt.Description, evt.DeprecatedSince) {
+			c.Byte('\n')
+		}
+		c.Doc(evt.Description, evt.DeprecatedSince)
 
+		c.Fmt("%s func(%s) error\n", pascal(evt.Name), c.evtSignature(evt))
+	}
+	c.Str("}\n\n")
+
+	// Generate the dispatcher implementation.
+	c.Fmt(
+		`func (S *%sListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+			if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+				return err
+			}
+			switch M.ReadHeader().Op() {
+		`, c.pascal,
+	)
+	for op, evt := range c.iface.Events {
+		c.Fmt("case %d:\n", op)
+		c.Event(&evt)
+	}
+	c.Str("}\nreturn wire.ErrOpInvalid}\n\n")
 }
 
 // Req writes the method to send a given [meta.Request].
@@ -273,6 +297,22 @@ func (c *IfaceCtx) argType(arg meta.Arg) string {
 	default:
 		panic(fmt.Sprintf("unknown type %q", arg.Type))
 	}
+}
+
+// evtSignature determines the argument list, as Go source code, for e.
+func (c *IfaceCtx) evtSignature(e meta.Event) string {
+	var raw []string
+
+	raw = append(raw, fmt.Sprintf("self %s", c.pascal))
+
+	for _, arg := range e.Args {
+		name := camel(arg.Name)
+		typ := c.argType(arg)
+
+		raw = append(raw, fmt.Sprintf("%s %s", name, typ))
+	}
+
+	return strings.Join(raw, ",")
 }
 
 // reqSignature determines the argument list, type parameters (if any), and

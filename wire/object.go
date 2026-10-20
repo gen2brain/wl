@@ -43,7 +43,7 @@ type NewId Object
 // Dispatcher is the interface that wraps the Dispatch method, allowing for
 // Wayland objects to handle incoming messages.
 type Dispatcher interface {
-	Dispatch(*Object, Message) error
+	Dispatch(*Object, Message, bool) error
 }
 
 // gflags stores an object's generation index and its flags.

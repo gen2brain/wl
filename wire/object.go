@@ -253,6 +253,7 @@ func (m *objmap) InsertNew(o *Object) error {
 		return nil
 	}
 
+	l = len(m.client)
 	if l == maxClientObjects {
 		return ErrObjectLimit
 	}

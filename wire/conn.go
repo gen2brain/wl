@@ -54,7 +54,7 @@ const (
 )
 
 // Close closes the [Conn], rendering it unusable. Any pending call to
-// [Conn.Read] will be canceled and return immediately with [os.ErrClosed].
+// [Conn.Dispatch] will be canceled and return immediately.
 //
 // Close will return an error if it has already been called.
 func (c *Conn) Close() error {
@@ -159,9 +159,10 @@ func (c *Conn) Flush() error {
 }
 
 // SetReadDeadline sets the read deadline on the underlying Unix socket. Any
-// pending and future calls to [Conn.Read] will time out after t has passed.
+// pending and future calls to [Conn.Dispatch] will time out on reading from the
+// connection after t has passed.
 //
-// A zero value for t means that [Conn.Read] will not time out.
+// A zero value for t means that [Conn.Dispatch] will not time out.
 func (c *Conn) SetReadDeadline(t time.Time) error {
 	return c.unix.SetReadDeadline(t)
 }

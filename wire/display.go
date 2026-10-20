@@ -59,7 +59,10 @@ func MakeDisplay[T IsWrapper[U], U Type](unix *net.UnixConn) (T, displayListener
 	iface := v.Interface()
 
 	c := newConn(unix)
-	o := c.addDynamic(iface, 1, 1)
+	o := c.addDynamic(iface, 1, 0)
+	if o.id != 1 {
+		panic("failed to add display")
+	}
 	return wrapUnchecked[T](o), displayListener[T, U]{
 		Error:    displayError[T],
 		DeleteId: displayDeleteId[T],

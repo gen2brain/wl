@@ -102,7 +102,7 @@ func (b *ring[T]) copy(p []T, n int) {
 	if lo <= hi {
 		copy(p, b.buf[lo:hi])
 	} else {
-		copy(p, b.buf[lo:])
-		copy(p[lo:], b.buf[:hi])
+		n := copy(p, b.buf[lo:])
+		copy(p[n:], b.buf[:hi])
 	}
 }

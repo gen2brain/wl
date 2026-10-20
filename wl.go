@@ -14,9 +14,74 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"time"
 
 	"codeberg.org/tesselslate/wl/wire"
 )
+
+// Close closes the [Display], rendering it unusable. Any pending call to
+// [Display.Dispatch] will be canceled and return immediately.
+//
+// Close will return an error if it has already been called.
+func (d *Display) Close() error {
+	return wire.Unwrap(*d).Conn().Close()
+}
+
+// Dispatch reads and dispatches any available events from the underlying
+// connection. If no events are available to be read, Dispatch will block until
+// at least one full event is available, or the read deadline (if any) is
+// reached.
+//
+// The return value indicates the number of dispatched events. It is possible
+// for a call to Dispatch to dispatch zero events and succeed because the read
+// deadline was exceeded.
+//
+// A non-nil error return is fatal and indicates that d can no longer be used.
+func (d *Display) Dispatch() (int, error) {
+	return wire.Unwrap(*d).Conn().Dispatch()
+}
+
+// Flush writes any buffered outgoing messages to the underlying connection.
+//
+// A non-nil error return is fatal and indicates that d can no longer be used.
+func (d *Display) Flush() error {
+	return wire.Unwrap(*d).Conn().Flush()
+}
+
+// SetReadDeadline sets the read deadline on the underlying connection. Any
+// pending and future calls to [Display.Dispatch] will time out on reading
+// from the connection after t has passed.
+//
+// A zero value for t means that [Display.Dispatch] will not time out.
+func (d *Display) SetReadDeadline(t time.Time) error {
+	return wire.Unwrap(*d).Conn().SetReadDeadline(t)
+}
+
+// Roundtrip blocks until all pending requests have been processed by the
+// server.
+//
+// A non-nil error return is fatal and indicates that d can no longer be used.
+func (d *Display) Roundtrip() error {
+	done := false
+	cb := d.Sync()
+	cb.SetListener(&CallbackListener{
+		Done: func(self Callback, callbackData uint32) error {
+			done = true
+			return nil
+		},
+	})
+
+	for !done {
+		if err := d.Flush(); err != nil {
+			return fmt.Errorf("flush: %w", err)
+		}
+		if _, err := d.Dispatch(); err != nil {
+			return fmt.Errorf("dispatch: %w", err)
+		}
+	}
+
+	return nil
+}
 
 // NewDisplay attempts to create a new [Display]. The rules for creating the
 // connection are as follows:

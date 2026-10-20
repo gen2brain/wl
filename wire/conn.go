@@ -53,45 +53,6 @@ const (
 	maxFdsOut = 28
 )
 
-// Lookup attempts to retrieve one or more objects from c that were passed as
-// arguments in an event, using out as the backing storage for the resulting
-// objects.
-//
-// Ideally, len(objects) == cap(out) to avoid any unnecessary reallocations.
-//
-// Lookup does not check for any request-specific properties (i.e. whether
-// any nils are valid.)
-func (c *Conn) Lookup(objects []uint32, out []*Object) ([]*Object, error) {
-	out = out[:0]
-
-	for i, id := range objects {
-		if id == 0 {
-			out = append(out, nil)
-			continue
-		}
-
-		o := c.obj.Get(id)
-		if o == nil {
-			return nil, fmt.Errorf("%w: %d", ErrIdInvalid, id)
-		}
-
-		if o.conn != c {
-			return nil, fmt.Errorf(
-				"obj %d (%s@%d): belongs to %p, not %p",
-				i, o.iface.Name, o.id, o.conn, c,
-			)
-		}
-
-		if o.g.Inert() {
-			out = append(out, nil)
-		} else {
-			out = append(out, o)
-		}
-	}
-
-	return out, nil
-}
-
 // Close closes the [Conn], rendering it unusable. Any pending call to
 // [Conn.Read] will be canceled and return immediately with [os.ErrClosed].
 //
@@ -413,19 +374,6 @@ func (c *Conn) read() error {
 	return nil
 }
 
-// setErr sets a sticky error for c and returns a [ConnErr] containing err.
-func (c *Conn) setErr(err error) error {
-	c.err = &ConnErr{err}
-	return c.err
-}
-
-// setErrFmt sets a sticky error for c using the given format and arguments,
-// and returns a [ConnErr] containing the formatted error.
-func (c *Conn) setErrFmt(format string, a ...any) error {
-	c.err = &ConnErr{fmt.Errorf(format, a...)}
-	return c.err
-}
-
 // write appends m to c's write queue to be sent to the Wayland server upon the
 // next call to [Conn.Flush].
 func (c *Conn) write(m Message) error {
@@ -445,6 +393,19 @@ func (c *Conn) write(m Message) error {
 	}
 
 	return nil
+}
+
+// setErr sets a sticky error for c and returns a [ConnErr] containing err.
+func (c *Conn) setErr(err error) error {
+	c.err = &ConnErr{err}
+	return c.err
+}
+
+// setErrFmt sets a sticky error for c using the given format and arguments,
+// and returns a [ConnErr] containing the formatted error.
+func (c *Conn) setErrFmt(format string, a ...any) error {
+	c.err = &ConnErr{fmt.Errorf(format, a...)}
+	return c.err
 }
 
 // NewConn creates a new [Conn] with the given Unix socket.

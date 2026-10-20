@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -99,6 +100,45 @@ func FmtEnumUint(typ string, val uint32) string {
 	b.WriteByte(')')
 
 	return b.String()
+}
+
+// Lookup attempts to retrieve one or more objects from c that were passed as
+// arguments in an event, using out as the backing storage for the resulting
+// objects.
+//
+// Ideally, len(objects) == cap(out) to avoid any unnecessary reallocations.
+//
+// Lookup does not check for any request-specific properties (i.e. whether
+// any nils are valid.)
+func Lookup(c *Conn, objects []uint32, out []*Object) ([]*Object, error) {
+	out = out[:0]
+
+	for i, id := range objects {
+		if id == 0 {
+			out = append(out, nil)
+			continue
+		}
+
+		o := c.obj.Get(id)
+		if o == nil {
+			return nil, fmt.Errorf("%w: %d", ErrIdInvalid, id)
+		}
+
+		if o.conn != c {
+			return nil, fmt.Errorf(
+				"obj %d (%s@%d): belongs to %p, not %p",
+				i, o.iface.Name, o.id, o.conn, c,
+			)
+		}
+
+		if o.g.Inert() {
+			out = append(out, nil)
+		} else {
+			out = append(out, o)
+		}
+	}
+
+	return out, nil
 }
 
 // NewIdChild creates a new Wayland object with the given interface as a child

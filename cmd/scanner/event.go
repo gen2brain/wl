@@ -62,29 +62,31 @@ func (c *EventCtx) Unmarshaler() {
 		case meta.TypeInt:
 			if arg.Enum == "" {
 				c.Fmt("%s := M.ReadInt()\n", name)
+				dbg = append(dbg, name)
 			} else {
 				typ, ok := c.identEnum(arg.Enum)
 				if !ok {
 					exitf("failed to resolve enum %q", arg.Enum)
 				}
 				c.Fmt("%s := %s(M.ReadInt())\n", name, typ)
+				dbg = append(dbg, fmt.Sprintf("int32(%s)", name))
 			}
 
 			args = append(args, name)
-			dbg = append(dbg, name)
 		case meta.TypeUint:
 			if arg.Enum == "" {
 				c.Fmt("%s := M.ReadUint()\n", name)
+				dbg = append(dbg, name)
 			} else {
 				typ, ok := c.identEnum(arg.Enum)
 				if !ok {
 					exitf("failed to resolve enum %q", arg.Enum)
 				}
 				c.Fmt("%s := %s(M.ReadUint())\n", name, typ)
+				dbg = append(dbg, fmt.Sprintf("uint32(%s)", name))
 			}
 
 			args = append(args, name)
-			dbg = append(dbg, name)
 		case meta.TypeFixed:
 			c.Fmt("%s := M.ReadFixed()\n", name)
 

@@ -517,7 +517,7 @@ func (S *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride i
 	M.WriteUint(uint32(format))
 	wire.Write(C, O, M, 0, nil)
 	if D {
-		wire.DebugRequest(O, "create_buffer", (*wire.NewId)(wire.Unwrap(R)), offset, width, height, stride, format)
+		wire.DebugRequest(O, "create_buffer", (*wire.NewId)(wire.Unwrap(R)), offset, width, height, stride, uint32(format))
 	}
 	return R
 }
@@ -643,7 +643,7 @@ func (S *ShmListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
 		format := ShmFormat(M.ReadUint())
 		F := S.Format
 		if D {
-			wire.DebugEvent(O, F == nil, "format", format)
+			wire.DebugEvent(O, F == nil, "format", uint32(format))
 		}
 		if F != nil {
 			return F(wire.Wrap[Shm](O), format)
@@ -1098,7 +1098,7 @@ func (S *DataOfferListener) Dispatch(O *wire.Object, M wire.Message, D bool) err
 		sourceActions := DataDeviceManagerDndAction(M.ReadUint())
 		F := S.SourceActions
 		if D {
-			wire.DebugEvent(O, F == nil, "source_actions", sourceActions)
+			wire.DebugEvent(O, F == nil, "source_actions", uint32(sourceActions))
 		}
 		if F != nil {
 			return F(wire.Wrap[DataOffer](O), sourceActions)
@@ -1110,7 +1110,7 @@ func (S *DataOfferListener) Dispatch(O *wire.Object, M wire.Message, D bool) err
 		dndAction := DataDeviceManagerDndAction(M.ReadUint())
 		F := S.Action
 		if D {
-			wire.DebugEvent(O, F == nil, "action", dndAction)
+			wire.DebugEvent(O, F == nil, "action", uint32(dndAction))
 		}
 		if F != nil {
 			return F(wire.Wrap[DataOffer](O), dndAction)
@@ -1249,7 +1249,7 @@ func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredA
 	M.WriteUint(uint32(preferredAction))
 	wire.Write(C, O, M, 4, nil)
 	if D {
-		wire.DebugRequest(O, "set_actions", dndActions, preferredAction)
+		wire.DebugRequest(O, "set_actions", uint32(dndActions), uint32(preferredAction))
 	}
 }
 
@@ -1463,7 +1463,7 @@ func (S *DataSourceListener) Dispatch(O *wire.Object, M wire.Message, D bool) er
 		dndAction := DataDeviceManagerDndAction(M.ReadUint())
 		F := S.Action
 		if D {
-			wire.DebugEvent(O, F == nil, "action", dndAction)
+			wire.DebugEvent(O, F == nil, "action", uint32(dndAction))
 		}
 		if F != nil {
 			return F(wire.Wrap[DataSource](O), dndAction)
@@ -1519,7 +1519,7 @@ func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
 	M.WriteUint(uint32(dndActions))
 	wire.Write(C, O, M, 2, nil)
 	if D {
-		wire.DebugRequest(O, "set_actions", dndActions)
+		wire.DebugRequest(O, "set_actions", uint32(dndActions))
 	}
 }
 
@@ -1777,7 +1777,7 @@ func (S *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, 
 	M.WriteUint(serial)
 	wire.Write(C, O, M, 0, nil)
 	if D {
-		wire.DebugRequest(O, "start_drag", source, origin, icon, serial)
+		wire.DebugRequest(O, "start_drag", wire.Unwrap(source), wire.Unwrap(origin), wire.Unwrap(icon), serial)
 	}
 }
 
@@ -1797,7 +1797,7 @@ func (S *DataDevice) SetSelection(source DataSource, serial uint32) {
 	M.WriteUint(serial)
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "set_selection", source, serial)
+		wire.DebugRequest(O, "set_selection", wire.Unwrap(source), serial)
 	}
 }
 
@@ -1882,7 +1882,7 @@ func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
 	M.WriteUint(wire.Unwrap(seat).Id())
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "get_data_device", (*wire.NewId)(wire.Unwrap(R)), seat)
+		wire.DebugRequest(O, "get_data_device", (*wire.NewId)(wire.Unwrap(R)), wire.Unwrap(seat))
 	}
 	return R
 }
@@ -1981,7 +1981,7 @@ func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
 	M.WriteUint(wire.Unwrap(surface).Id())
 	wire.Write(C, O, M, 0, nil)
 	if D {
-		wire.DebugRequest(O, "get_shell_surface", (*wire.NewId)(wire.Unwrap(R)), surface)
+		wire.DebugRequest(O, "get_shell_surface", (*wire.NewId)(wire.Unwrap(R)), wire.Unwrap(surface))
 	}
 	return R
 }
@@ -2106,7 +2106,7 @@ func (S *ShellSurfaceListener) Dispatch(O *wire.Object, M wire.Message, D bool) 
 		height := M.ReadInt()
 		F := S.Configure
 		if D {
-			wire.DebugEvent(O, F == nil, "configure", edges, width, height)
+			wire.DebugEvent(O, F == nil, "configure", uint32(edges), width, height)
 		}
 		if F != nil {
 			return F(wire.Wrap[ShellSurface](O), edges, width, height)
@@ -2151,7 +2151,7 @@ func (S *ShellSurface) Move(seat Seat, serial uint32) {
 	M.WriteUint(serial)
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "move", seat, serial)
+		wire.DebugRequest(O, "move", wire.Unwrap(seat), serial)
 	}
 }
 
@@ -2169,7 +2169,7 @@ func (S *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize
 	M.WriteUint(uint32(edges))
 	wire.Write(C, O, M, 2, nil)
 	if D {
-		wire.DebugRequest(O, "resize", seat, serial, edges)
+		wire.DebugRequest(O, "resize", wire.Unwrap(seat), serial, uint32(edges))
 	}
 }
 
@@ -2203,7 +2203,7 @@ func (S *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags Shel
 	M.WriteUint(uint32(flags))
 	wire.Write(C, O, M, 4, nil)
 	if D {
-		wire.DebugRequest(O, "set_transient", parent, x, y, flags)
+		wire.DebugRequest(O, "set_transient", wire.Unwrap(parent), x, y, uint32(flags))
 	}
 }
 
@@ -2249,7 +2249,7 @@ func (S *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framer
 	M.WriteUint(wire.Unwrap(output).Id())
 	wire.Write(C, O, M, 5, nil)
 	if D {
-		wire.DebugRequest(O, "set_fullscreen", method, framerate, output)
+		wire.DebugRequest(O, "set_fullscreen", uint32(method), framerate, wire.Unwrap(output))
 	}
 }
 
@@ -2284,7 +2284,7 @@ func (S *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int3
 	M.WriteUint(uint32(flags))
 	wire.Write(C, O, M, 6, nil)
 	if D {
-		wire.DebugRequest(O, "set_popup", seat, serial, parent, x, y, flags)
+		wire.DebugRequest(O, "set_popup", wire.Unwrap(seat), serial, wire.Unwrap(parent), x, y, uint32(flags))
 	}
 }
 
@@ -2313,7 +2313,7 @@ func (S *ShellSurface) SetMaximized(output Output) {
 	M.WriteUint(wire.Unwrap(output).Id())
 	wire.Write(C, O, M, 7, nil)
 	if D {
-		wire.DebugRequest(O, "set_maximized", output)
+		wire.DebugRequest(O, "set_maximized", wire.Unwrap(output))
 	}
 }
 
@@ -2596,7 +2596,7 @@ func (S *SurfaceListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		transform := OutputTransform(M.ReadUint())
 		F := S.PreferredBufferTransform
 		if D {
-			wire.DebugEvent(O, F == nil, "preferred_buffer_transform", transform)
+			wire.DebugEvent(O, F == nil, "preferred_buffer_transform", uint32(transform))
 		}
 		if F != nil {
 			return F(wire.Wrap[Surface](O), transform)
@@ -2694,7 +2694,7 @@ func (S *Surface) Attach(buffer Buffer, x int32, y int32) {
 	M.WriteInt(y)
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "attach", buffer, x, y)
+		wire.DebugRequest(O, "attach", wire.Unwrap(buffer), x, y)
 	}
 }
 
@@ -2809,7 +2809,7 @@ func (S *Surface) SetOpaqueRegion(region Region) {
 	M.WriteUint(wire.Unwrap(region).Id())
 	wire.Write(C, O, M, 4, nil)
 	if D {
-		wire.DebugRequest(O, "set_opaque_region", region)
+		wire.DebugRequest(O, "set_opaque_region", wire.Unwrap(region))
 	}
 }
 
@@ -2842,7 +2842,7 @@ func (S *Surface) SetInputRegion(region Region) {
 	M.WriteUint(wire.Unwrap(region).Id())
 	wire.Write(C, O, M, 5, nil)
 	if D {
-		wire.DebugRequest(O, "set_input_region", region)
+		wire.DebugRequest(O, "set_input_region", wire.Unwrap(region))
 	}
 }
 
@@ -2940,7 +2940,7 @@ func (S *Surface) SetBufferTransform(transform OutputTransform) {
 	M.WriteInt(int32(transform))
 	wire.Write(C, O, M, 7, nil)
 	if D {
-		wire.DebugRequest(O, "set_buffer_transform", transform)
+		wire.DebugRequest(O, "set_buffer_transform", int32(transform))
 	}
 }
 
@@ -3204,7 +3204,7 @@ func (S *SeatListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
 		capabilities := SeatCapability(M.ReadUint())
 		F := S.Capabilities
 		if D {
-			wire.DebugEvent(O, F == nil, "capabilities", capabilities)
+			wire.DebugEvent(O, F == nil, "capabilities", uint32(capabilities))
 		}
 		if F != nil {
 			return F(wire.Wrap[Seat](O), capabilities)
@@ -3716,7 +3716,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		state := PointerButtonState(M.ReadUint())
 		F := S.Button
 		if D {
-			wire.DebugEvent(O, F == nil, "button", serial, time, button, state)
+			wire.DebugEvent(O, F == nil, "button", serial, time, button, uint32(state))
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), serial, time, button, state)
@@ -3730,7 +3730,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		value := M.ReadFixed()
 		F := S.Axis
 		if D {
-			wire.DebugEvent(O, F == nil, "axis", time, axis, value)
+			wire.DebugEvent(O, F == nil, "axis", time, uint32(axis), value)
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), time, axis, value)
@@ -3750,7 +3750,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		axisSource := PointerAxisSource(M.ReadUint())
 		F := S.AxisSource
 		if D {
-			wire.DebugEvent(O, F == nil, "axis_source", axisSource)
+			wire.DebugEvent(O, F == nil, "axis_source", uint32(axisSource))
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), axisSource)
@@ -3763,7 +3763,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		axis := PointerAxis(M.ReadUint())
 		F := S.AxisStop
 		if D {
-			wire.DebugEvent(O, F == nil, "axis_stop", time, axis)
+			wire.DebugEvent(O, F == nil, "axis_stop", time, uint32(axis))
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), time, axis)
@@ -3776,7 +3776,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		discrete := M.ReadInt()
 		F := S.AxisDiscrete
 		if D {
-			wire.DebugEvent(O, F == nil, "axis_discrete", axis, discrete)
+			wire.DebugEvent(O, F == nil, "axis_discrete", uint32(axis), discrete)
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), axis, discrete)
@@ -3789,7 +3789,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		value120 := M.ReadInt()
 		F := S.AxisValue120
 		if D {
-			wire.DebugEvent(O, F == nil, "axis_value120", axis, value120)
+			wire.DebugEvent(O, F == nil, "axis_value120", uint32(axis), value120)
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), axis, value120)
@@ -3802,7 +3802,7 @@ func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error
 		direction := PointerAxisRelativeDirection(M.ReadUint())
 		F := S.AxisRelativeDirection
 		if D {
-			wire.DebugEvent(O, F == nil, "axis_relative_direction", axis, direction)
+			wire.DebugEvent(O, F == nil, "axis_relative_direction", uint32(axis), uint32(direction))
 		}
 		if F != nil {
 			return F(wire.Wrap[Pointer](O), axis, direction)
@@ -3869,7 +3869,7 @@ func (S *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hots
 	M.WriteInt(hotspotY)
 	wire.Write(C, O, M, 0, nil)
 	if D {
-		wire.DebugRequest(O, "set_cursor", serial, surface, hotspotX, hotspotY)
+		wire.DebugRequest(O, "set_cursor", serial, wire.Unwrap(surface), hotspotX, hotspotY)
 	}
 }
 
@@ -4155,7 +4155,7 @@ func (S *KeyboardListener) Dispatch(O *wire.Object, M wire.Message, D bool) erro
 		size := M.ReadUint()
 		F := S.Keymap
 		if D {
-			wire.DebugEvent(O, F == nil, "keymap", format, fd, size)
+			wire.DebugEvent(O, F == nil, "keymap", uint32(format), fd, size)
 		}
 		if F != nil {
 			return F(wire.Wrap[Keyboard](O), format, fd, size)
@@ -4212,7 +4212,7 @@ func (S *KeyboardListener) Dispatch(O *wire.Object, M wire.Message, D bool) erro
 		state := KeyboardKeyState(M.ReadUint())
 		F := S.Key
 		if D {
-			wire.DebugEvent(O, F == nil, "key", serial, time, key, state)
+			wire.DebugEvent(O, F == nil, "key", serial, time, key, uint32(state))
 		}
 		if F != nil {
 			return F(wire.Wrap[Keyboard](O), serial, time, key, state)
@@ -4779,7 +4779,7 @@ func (S *OutputListener) Dispatch(O *wire.Object, M wire.Message, D bool) error 
 		transform := OutputTransform(M.ReadInt())
 		F := S.Geometry
 		if D {
-			wire.DebugEvent(O, F == nil, "geometry", x, y, physicalWidth, physicalHeight, subpixel, make, model, transform)
+			wire.DebugEvent(O, F == nil, "geometry", x, y, physicalWidth, physicalHeight, int32(subpixel), make, model, int32(transform))
 		}
 		if F != nil {
 			return F(wire.Wrap[Output](O), x, y, physicalWidth, physicalHeight, subpixel, make, model, transform)
@@ -4794,7 +4794,7 @@ func (S *OutputListener) Dispatch(O *wire.Object, M wire.Message, D bool) error 
 		refresh := M.ReadInt()
 		F := S.Mode
 		if D {
-			wire.DebugEvent(O, F == nil, "mode", flags, width, height, refresh)
+			wire.DebugEvent(O, F == nil, "mode", uint32(flags), width, height, refresh)
 		}
 		if F != nil {
 			return F(wire.Wrap[Output](O), flags, width, height, refresh)
@@ -5078,7 +5078,7 @@ func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurfac
 	M.WriteUint(wire.Unwrap(parent).Id())
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "get_subsurface", (*wire.NewId)(wire.Unwrap(R)), surface, parent)
+		wire.DebugRequest(O, "get_subsurface", (*wire.NewId)(wire.Unwrap(R)), wire.Unwrap(surface), wire.Unwrap(parent))
 	}
 	return R
 }
@@ -5218,7 +5218,7 @@ func (S *Subsurface) PlaceAbove(sibling Surface) {
 	M.WriteUint(wire.Unwrap(sibling).Id())
 	wire.Write(C, O, M, 2, nil)
 	if D {
-		wire.DebugRequest(O, "place_above", sibling)
+		wire.DebugRequest(O, "place_above", wire.Unwrap(sibling))
 	}
 }
 
@@ -5232,7 +5232,7 @@ func (S *Subsurface) PlaceBelow(sibling Surface) {
 	M.WriteUint(wire.Unwrap(sibling).Id())
 	wire.Write(C, O, M, 3, nil)
 	if D {
-		wire.DebugRequest(O, "place_below", sibling)
+		wire.DebugRequest(O, "place_below", wire.Unwrap(sibling))
 	}
 }
 
@@ -5322,7 +5322,7 @@ func (S *Fixes) DestroyRegistry(registry Registry) {
 	M.WriteUint(wire.Unwrap(registry).Id())
 	wire.Write(C, O, M, 1, nil)
 	if D {
-		wire.DebugRequest(O, "destroy_registry", registry)
+		wire.DebugRequest(O, "destroy_registry", wire.Unwrap(registry))
 	}
 }
 
@@ -5356,7 +5356,7 @@ func (S *Fixes) AckGlobalRemove(registry Registry, name uint32) {
 	M.WriteUint(name)
 	wire.Write(C, O, M, 2, nil)
 	if D {
-		wire.DebugRequest(O, "ack_global_remove", registry, name)
+		wire.DebugRequest(O, "ack_global_remove", wire.Unwrap(registry), name)
 	}
 }
 

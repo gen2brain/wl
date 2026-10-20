@@ -366,19 +366,41 @@ func (c *IfaceCtx) reqSignature(r *meta.Request) (args string, dbgArgs string, t
 		name := camel(arg.Name)
 		typ := c.argType(arg)
 
-		// new_id arguments are converted into returns. As of now, libwayland
-		// doesn't support multiple new_id arguments (and no protocol uses them)
-		// so no support is needed.
-		if arg.Type == meta.TypeNewId {
+		switch arg.Type {
+		case meta.TypeInt:
+			raw = append(raw, fmt.Sprintf("%s %s", name, typ))
+			if arg.Enum == "" {
+				dbg = append(dbg, name)
+			} else {
+				dbg = append(dbg, fmt.Sprintf("int32(%s)", name))
+			}
+		case meta.TypeUint:
+			raw = append(raw, fmt.Sprintf("%s %s", name, typ))
+			if arg.Enum == "" {
+				dbg = append(dbg, name)
+			} else {
+				dbg = append(dbg, fmt.Sprintf("uint32(%s)", name))
+			}
+		case meta.TypeObject:
+			raw = append(raw, fmt.Sprintf("%s %s", name, typ))
+			if arg.Interface == "" {
+				dbg = append(dbg, name)
+			} else {
+				dbg = append(dbg, fmt.Sprintf("wire.Unwrap(%s)", name))
+			}
+		case meta.TypeNewId:
+			// new_id arguments are converted into returns. As of now, libwayland
+			// doesn't support multiple new_id arguments (and no protocol uses them)
+			// so no support is needed.
 			if ret != "" {
 				exitf("%s.%s has more than one new_id arg", c.pascal, pascal(r.Name))
 			}
 
+			// If the new_id argument does not specify an interface, it
+			// implictly adds two more arguments for the interface and version.
+			// However, the interface is passed to the Go method via a type
+			// parameter.
 			if arg.Interface == "" {
-				// If the new_id argument does not specify an interface, it
-				// implictly adds two more arguments for the interface and version.
-				// However, the interface is passed to the Go method via a type
-				// parameter.
 				typar = "[T wire.IsWrapper[U], U wire.Type]"
 				raw = append(raw, "version uint32")
 				dbg = append(dbg, "(*wire.NewId)(wire.Unwrap(R))")
@@ -387,7 +409,7 @@ func (c *IfaceCtx) reqSignature(r *meta.Request) (args string, dbgArgs string, t
 				ret = typ
 				dbg = append(dbg, "(*wire.NewId)(wire.Unwrap(R))")
 			}
-		} else {
+		default:
 			raw = append(raw, fmt.Sprintf("%s %s", name, typ))
 			dbg = append(dbg, name)
 		}

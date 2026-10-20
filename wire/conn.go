@@ -448,7 +448,7 @@ func logInert(o *Object, m Message) {
 	fmt.Fprintf(
 		os.Stderr,
 		"[%02d:%02d:%02d.%06d] discarded [%s]#%d.[event %d] (%d fd, %d byte)\n",
-		t.Hour(), t.Minute(), t.Second(), t.Nanosecond()%1000,
+		t.Hour(), t.Minute(), t.Second(), t.Nanosecond()/1000,
 		o.iface.Name, o.id, op, sz, len(m.Fd),
 	)
 }
@@ -467,7 +467,7 @@ func logMessage(o *Object, direction string, discarded bool, name string, args .
 	fmt.Fprintf(
 		&b,
 		"[%02d:%02d:%02d.%06d] %s%s%s#%d.%s(",
-		t.Hour(), t.Minute(), t.Second(), t.Nanosecond()%1000,
+		t.Hour(), t.Minute(), t.Second(), t.Nanosecond()/1000,
 		direction, qualifier, o.iface.Name, o.id, name,
 	)
 

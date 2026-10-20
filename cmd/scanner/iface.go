@@ -144,15 +144,23 @@ func (c *IfaceCtx) Req(r *meta.Request, opcode int) {
 		name := camel(arg.Name)
 		switch arg.Type {
 		case meta.TypeInt:
-			c.Fmt("M.WriteInt(int32(%s))\n", name)
+			if arg.Enum == "" {
+				c.Fmt("M.WriteInt(%s)\n", name)
+			} else {
+				c.Fmt("M.WriteInt(int32(%s))\n", name)
+			}
 		case meta.TypeUint:
-			c.Fmt("M.WriteUint(uint32(%s))\n", name)
+			if arg.Enum == "" {
+				c.Fmt("M.WriteUint(%s)\n", name)
+			} else {
+				c.Fmt("M.WriteUint(uint32(%s))\n", name)
+			}
 		case meta.TypeFixed:
 			c.Fmt("M.WriteFixed(%s)\n", name)
 		case meta.TypeString:
 			c.Fmt("M.WriteString(%s)\n", name)
 		case meta.TypeObject:
-			c.Fmt("M.WriteUint(uint32(wire.Unwrap(%s).Id()))\n", name)
+			c.Fmt("M.WriteUint(wire.Unwrap(%s).Id())\n", name)
 		case meta.TypeNewId:
 			if arg.Interface == "" {
 				c.Str("R = wire.NewIdDyn[T](C, M, version)\n")

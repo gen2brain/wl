@@ -41,6 +41,11 @@ func (b *ring[T]) Init(sz int) {
 	b.w = 0
 }
 
+// Cap returns the current capacity of b.
+func (b *ring[T]) Cap() int {
+	return len(b.buf)
+}
+
 // Len returns the current length of b.
 func (b *ring[T]) Len() int {
 	return b.w - b.r

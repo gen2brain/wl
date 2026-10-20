@@ -323,56 +323,52 @@ func (c *Conn) nextGen() uint64 {
 //
 // If the deadline is exceeded, read will terminate early and return with
 // [os.ErrDeadlineExceeded]. This is the only non-fatal error.
+//
+// TODO: Try using golang.org/x/sys/unix's RecvmsgBuffers function on supported
+// platforms and see if it provides a meaningful performance boost.
 func (c *Conn) read() error {
-	bufs := make([][]byte, 0, 2)
 	b := &c.rq.buf
-	r, w := b.Idx(b.r), b.Idx(b.w)
-	bufs = append(bufs, b.buf[w:])
-	if r != 0 {
-		bufs = append(bufs, b.buf[:r])
+	if b.Len() == b.Cap() {
+		b.Grow(b.Cap() * 2)
 	}
 
-	// TODO: Try using golang.org/x/sys/unix's RecvmsgBuffers function on supported
-	// platforms and see if it provides a meaningful performance boost.
-	for _, buf := range bufs {
-		done := false
+	var buf []byte
+	r, w := b.Idx(b.r), b.Idx(b.w)
+	if w == b.Cap() {
+		buf = b.buf[:r]
+	} else {
+		buf = b.buf[w:]
+	}
 
-		// TODO: Is it ever possible to receive file descriptors that need to be
-		// handled alongside a (significant) non-nil error return? It does not
-		// appear to be on Linux, at least.
-		n, cn, _, _, err := c.unix.ReadMsgUnix(buf, c.rq.cmsgbuf[:])
-		if err != nil {
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				// This is fine.
-				done = true
-			} else {
-				return fmt.Errorf("readmsg: %w", err)
-			}
-		}
-
-		if cn > 0 {
-			scm, err := unix.ParseSocketControlMessage(c.rq.cmsgbuf[:cn])
-			if err != nil {
-				return fmt.Errorf("parse scm: %w", err)
-			}
-
-			for _, cmsg := range scm {
-				// The only socket control messages which should be received are
-				// SCM_RIGHTS messages containing file descriptors. This is
-				// checked by [unix.ParseUnixRights].
-				fd, err := unix.ParseUnixRights(&cmsg)
-				if err != nil {
-					continue
-				}
-
-				c.rq.fd.Write(fd)
-			}
-		}
-
-		c.rq.buf.r += n
-
-		if done {
+	// TODO: Is it ever possible to receive file descriptors that need to be
+	// handled alongside a (significant) non-nil error return? It does not
+	// appear to be on Linux, at least.
+	n, cn, _, _, err := c.unix.ReadMsgUnix(buf, c.rq.cmsgbuf[:])
+	c.rq.buf.w += n
+	if err != nil {
+		if errors.Is(err, os.ErrDeadlineExceeded) {
 			return os.ErrDeadlineExceeded
+		} else {
+			return fmt.Errorf("readmsg: %w", err)
+		}
+	}
+
+	if cn > 0 {
+		scm, err := unix.ParseSocketControlMessage(c.rq.cmsgbuf[:cn])
+		if err != nil {
+			return fmt.Errorf("parse scm: %w", err)
+		}
+
+		for _, cmsg := range scm {
+			// The only socket control messages which should be received are
+			// SCM_RIGHTS messages containing file descriptors. This is
+			// checked by [unix.ParseUnixRights].
+			fd, err := unix.ParseUnixRights(&cmsg)
+			if err != nil {
+				continue
+			}
+
+			c.rq.fd.Write(fd)
 		}
 	}
 

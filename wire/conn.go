@@ -398,7 +398,13 @@ func (c *Conn) write(m Message) error {
 }
 
 // setErr sets a sticky error for c and returns a [ConnErr] containing err.
+//
+// If err == nil, setErr is a no-op.
 func (c *Conn) setErr(err error) error {
+	if err == nil {
+		return nil
+	}
+
 	c.err = &ConnErr{err}
 	return c.err
 }
@@ -410,8 +416,8 @@ func (c *Conn) setErrFmt(format string, a ...any) error {
 	return c.err
 }
 
-// NewConn creates a new [Conn] with the given Unix socket.
-func NewConn(unix *net.UnixConn) *Conn {
+// newConn creates a new [Conn] with the given Unix socket.
+func newConn(unix *net.UnixConn) *Conn {
 	c := &Conn{
 		unix: unix,
 	}

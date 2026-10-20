@@ -92,18 +92,6 @@ func (c *Conn) Lookup(objects []uint32, out []*Object) ([]*Object, error) {
 	return out, nil
 }
 
-// DebugEvent prints a log message describing the given args as an event
-// received by o.
-func (c *Conn) DebugEvent(o *Object, discarded bool, name string, args ...any) {
-	logMessage(o, "", discarded, name, args...)
-}
-
-// DebugRequest prints a log message describing the given args as a request
-// sent by o.
-func (c *Conn) DebugRequest(o *Object, name string, args ...any) {
-	logMessage(o, " -> ", false, name, args...)
-}
-
 // Close closes the [Conn], rendering it unusable. Any pending call to
 // [Conn.Read] will be canceled and return immediately with [os.ErrClosed].
 //

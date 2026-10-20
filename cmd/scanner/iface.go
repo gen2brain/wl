@@ -189,7 +189,7 @@ func (c *IfaceCtx) Req(r *meta.Request, opcode int) {
 	)
 
 	c.Fmt(
-		"if D {\nC.DebugRequest(O, %q, %s)\n}\n",
+		"if D {\nwire.DebugRequest(O, %q, %s)\n}\n",
 		r.Name, dbgArgs,
 	)
 	if ret != "" {

@@ -32,6 +32,18 @@ type IsWrapper[T Type] interface {
 	}
 }
 
+// DebugEvent prints a log message describing the given args as an event
+// received by o.
+func DebugEvent(o *Object, discarded bool, name string, args ...any) {
+	logMessage(o, "", discarded, name, args...)
+}
+
+// DebugRequest prints a log message describing the given args as a request
+// sent by o.
+func DebugRequest(o *Object, name string, args ...any) {
+	logMessage(o, " -> ", false, name, args...)
+}
+
 // fmtEnumInt creates a formatted string representation of a signed Wayland
 // enum with the given integer value.
 func fmtEnumInt(typ string, val int32) string {

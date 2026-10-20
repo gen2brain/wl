@@ -95,7 +95,7 @@ func (c *IfaceCtx) Type() {
 			NumFd:    %[4]s,
 		}
 
-		`, c.camel, c.pascal, errorStr, c.NumFd(),
+		`, c.camel, c.iface.Name, errorStr, c.NumFd(),
 	)
 
 	c.Doc(c.iface.Description)

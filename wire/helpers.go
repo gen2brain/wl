@@ -79,7 +79,7 @@ func FmtEnumIntMap(typ string, m map[int32]string, val int32) string {
 // the contents of this function.
 func FmtEnumUint(typ string, val uint32) string {
 	b := strings.Builder{}
-	b.Grow(len(typ) + 12) // name, 2 parentheses, 10 digits
+	b.Grow(len(typ) + 14) // name, 2 parentheses, 0x, 10 digits
 
 	b.WriteString(typ)
 	b.WriteString("(0x")

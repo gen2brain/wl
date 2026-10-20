@@ -88,14 +88,20 @@ func (c *IfaceCtx) Type() {
 		)
 	}
 
+	dispatcher := "nil"
+	if c.hasEvents {
+		dispatcher = fmt.Sprintf("&%sListener{}", c.pascal)
+	}
+
 	c.Fmt(
 		`var %[1]sIface = wire.Interface{
-			Name:     "%[2]s",
-			ErrorStr: %[3]s,
-			NumFd:    %[4]s,
+			Name:       "%[2]s",
+			Dispatcher: %[3]s,
+			ErrorStr:   %[4]s,
+			NumFd:      %[5]s,
 		}
 
-		`, c.camel, c.iface.Name, errorStr, c.NumFd(),
+		`, c.camel, c.iface.Name, dispatcher, errorStr, c.NumFd(),
 	)
 
 	c.Doc(c.iface.Description)

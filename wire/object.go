@@ -23,6 +23,10 @@ type Interface struct {
 	// Name contains the name of the Interface as it is used in the wire format.
 	Name string
 
+	// Dispatcher may contain a default [Dispatcher] implementation for the
+	// Interface. If the Interface has events, this must be non-nil.
+	Dispatcher Dispatcher
+
 	// ErrorStr may contain a function for transforming error codes associated
 	// with the Interface into their string representations.
 	ErrorStr ErrorStrFunc

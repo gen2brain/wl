@@ -183,6 +183,7 @@ func (c *Conn) addChild(p *Object, iface *Interface, id uint32) *Object {
 	o := &Object{
 		conn:    c,
 		iface:   iface,
+		disp:    iface.Dispatcher,
 		version: p.version,
 		id:      id,
 		g:       gflags(c.nextGen()),
@@ -226,6 +227,7 @@ func (c *Conn) addDynamic(iface *Interface, version uint32, id uint32) *Object {
 	o := &Object{
 		conn:    c,
 		iface:   iface,
+		disp:    iface.Dispatcher,
 		version: version,
 		id:      id,
 		g:       gflags(c.nextGen()),

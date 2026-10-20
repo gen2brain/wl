@@ -113,7 +113,7 @@ func NewIdChild[T IsWrapper[U], U Type](c *Conn, b Builder, p *Object) T {
 
 	o := c.addChild(p, iface, 0)
 	b.WriteUint(o.id)
-	return Wrap[T](o)
+	return wrapUnchecked[T](o)
 }
 
 // NewIdDyn creates a new Wayland object with the given interface and version,
@@ -130,7 +130,7 @@ func NewIdDyn[T IsWrapper[U], U Type](c *Conn, b Builder, version uint32) T {
 	b.WriteString(&v.Interface().Name)
 	b.WriteUint(version)
 	b.WriteUint(o.id)
-	return Wrap[T](o)
+	return wrapUnchecked[T](o)
 }
 
 // Write extracts the finished message from the provided [Builder] and writes it
@@ -169,6 +169,19 @@ func Unwrap[T IsWrapper[U], U Type](obj T) *Object {
 }
 
 // Wrap returns a typed wrapper for the object data contained in raw.
+//
+// If U.Interface() != raw.Interface(), then Wrap will panic.
 func Wrap[T IsWrapper[U], U Type](raw *Object) T {
+	var v U
+	if v.Interface() != raw.iface {
+		panic("attempted to wrap with wrong interface")
+	}
+
+	return wrapUnchecked[T](raw)
+}
+
+// wrapUnchecked returns a typed wrapper for the object data in raw without
+// checking that raw's interface and the provided type match.
+func wrapUnchecked[T IsWrapper[U], U Type](raw *Object) T {
 	return T(Wrapper[U]{raw: raw})
 }

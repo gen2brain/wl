@@ -122,8 +122,9 @@ func (c *IfaceCtx) Type() {
 // [wire.Dispatcher] implementation and a SetDispatcher method.
 func (c *IfaceCtx) Events() {
 	c.Fmt("type %sListener struct{\n", c.pascal)
-	for i, evt := range c.iface.Events {
-		if i > 0 && isMultiline(evt.Description, evt.DeprecatedSince) {
+	c.Str("// Unkeyed initialization is prohibited.\n_ struct{}\n")
+	for _, evt := range c.iface.Events {
+		if isMultiline(evt.Description, evt.DeprecatedSince) {
 			c.Byte('\n')
 		}
 		c.Doc(evt.Description, evt.DeprecatedSince)
@@ -145,7 +146,7 @@ func (c *IfaceCtx) Events() {
 		c.Fmt("case %d:\n", op)
 		c.Event(&evt)
 	}
-	c.Str("}\nreturn wire.ErrOpInvalid}\n\n")
+	c.Str("default:\nreturn wire.ErrOpInvalid\n}\nreturn nil}\n\n")
 }
 
 // Req writes the method to send a given [meta.Request].

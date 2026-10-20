@@ -39,11 +39,7 @@ func (c *IfaceCtx) Event(e *meta.Event) {
 func (c *EventCtx) Unmarshaler() {
 	checks := c.boundsChecks()
 	objCount := c.count(meta.TypeObject)
-	newIdCount := c.count(meta.TypeNewId)
 
-	if objCount > 0 || newIdCount > 0 {
-		c.Str("C := O.Conn()\n")
-	}
 	if objCount > 0 {
 		c.Fmt("B := make([]uint32, 0, %d)\n", objCount)
 		c.Fmt("J := make([]*wire.Object, 0, %d)\n", objCount)
@@ -125,7 +121,7 @@ func (c *EventCtx) Unmarshaler() {
 			if !ok {
 				exitf("failed to resolve interface %q", arg.Interface)
 			}
-			c.Fmt("%s, _%s := wire.ReadNewId[%s](C, M, O)\n", name, name, ident)
+			c.Fmt("%s, _%s := wire.ReadNewId[%s](O.Conn(), M, O)\n", name, name, ident)
 
 			args = append(args, fmt.Sprintf("%s", name))
 			dbg = append(dbg, fmt.Sprintf("_%s", name))
@@ -147,7 +143,7 @@ func (c *EventCtx) Unmarshaler() {
 	}
 
 	if objCount > 0 {
-		c.Str("N, err := wire.Lookup(C, B, J)\n")
+		c.Str("N, err := wire.Lookup(O.Conn(), B, J)\n")
 		c.Str("if err != nil {\nreturn err\n}\n")
 	}
 

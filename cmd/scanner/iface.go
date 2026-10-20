@@ -120,8 +120,21 @@ func (c *IfaceCtx) Type() {
 }
 
 // Events writes all of the code for the events of the interface, including the
-// [wire.Dispatcher] implementation and a SetDispatcher method.
+// [wire.Dispatcher] implementation and a SetListener method.
 func (c *IfaceCtx) Events() {
+	c.Fmt(
+		`// SetListener sets the listener for events received by the [%[1]s].
+		func (S *%[1]s) SetListener(l *%[1]sListener) {
+			if l == nil {
+				wire.Unwrap(*S).SetDispatcher(%[2]sIface.Dispatcher)
+			} else {
+				wire.Unwrap(*S).SetDispatcher(l)
+			}
+		}
+
+		`, c.pascal, c.camel,
+	)
+
 	c.Fmt("type %sListener struct{\n", c.pascal)
 	c.Str("// Unkeyed initialization is prohibited.\n_ struct{}\n")
 	for _, evt := range c.iface.Events {

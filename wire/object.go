@@ -114,6 +114,11 @@ func (o *Object) Destroy() {
 	o.g.MarkInert()
 }
 
+// SetDispatcher sets the event dispatcher for o.
+func (o *Object) SetDispatcher(disp Dispatcher) {
+	o.disp = disp
+}
+
 // Conn returns the conn of o.
 func (o *Object) Conn() *Conn {
 	return o.conn

@@ -80,6 +80,19 @@ func (c *IfaceCtx) NumFd() string {
 // [wire.Interface] variable, the type definition itself (using [wire.Wrapper]),
 // and the [wire.Type] implementation.
 func (c *IfaceCtx) Type() {
+	c.Doc(c.iface.Description)
+	c.Fmt(
+		`type %[2]s wire.Wrapper[%[1]s]
+
+		type %[1]s struct {}
+
+		func (%[1]s) Interface() *wire.Interface {
+			return &%[1]sIface
+		}
+
+		`, c.camel, c.pascal,
+	)
+
 	errorStr := "nil"
 	if c.hasError {
 		errorStr = fmt.Sprintf(
@@ -102,19 +115,6 @@ func (c *IfaceCtx) Type() {
 		}
 
 		`, c.camel, c.iface.Name, dispatcher, errorStr, c.NumFd(),
-	)
-
-	c.Doc(c.iface.Description)
-	c.Fmt(
-		`type %[2]s wire.Wrapper[%[1]s]
-
-		type %[1]s struct {}
-
-		func (%[1]s) Interface() *wire.Interface {
-			return &%[1]sIface
-		}
-
-		`, c.camel, c.pascal,
 	)
 }
 

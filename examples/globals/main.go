@@ -11,8 +11,8 @@ var listener = wl.RegistryListener{
 	Global: onRegistryGlobal,
 }
 
-func onRegistryGlobal(data any, self wl.Registry, name uint32, iface string, version uint32) error {
-	fmt.Printf("global: v%02d %q\n", version, iface)
+func onRegistryGlobal(self wl.Registry, name uint32, iface *string, version uint32) error {
+	fmt.Printf("global: v%02d %q\n", version, *iface)
 	return nil
 }
 
@@ -22,7 +22,7 @@ func main() {
 	defer dpy.Close()
 
 	registry := dpy.GetRegistry()
-	registry.SetListener(listener, nil)
+	registry.SetListener(&listener)
 
 	err = dpy.Roundtrip()
 	must(err)

@@ -1,0 +1,5378 @@
+// Copyright © 2008-2011 Kristian Høgsberg
+// Copyright © 2010-2011 Intel Corporation
+// Copyright © 2012-2013 Collabora, Ltd.
+//
+// Permission is hereby granted, free of charge, to any person
+// obtaining a copy of this software and associated documentation files
+// (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge,
+// publish, distribute, sublicense, and/or sell copies of the Software,
+// and to permit persons to whom the Software is furnished to do so,
+// subject to the following conditions:
+//
+// The above copyright notice and this permission notice (including the
+// next paragraph) shall be included in all copies or substantial
+// portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+// BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+// ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+// CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package wl
+
+import "codeberg.org/tesselslate/wl/wire"
+
+// # Core global object
+//
+// The core global object.  This is a special singleton object.  It
+// is used for internal Wayland protocol features.
+type Display wire.Wrapper[display]
+
+type display struct{}
+
+func (display) Interface() *wire.Interface {
+	return &displayIface
+}
+
+var displayIface = wire.Interface{
+	Name:       "wl_display",
+	Dispatcher: &DisplayListener{},
+	ErrorStr:   func(v uint32) string { return DisplayError(v).String() },
+	NumFd:      []int{0, 0},
+}
+
+func (S *Display) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Display].
+func (S *Display) SetListener(l *DisplayListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(displayIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type DisplayListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Fatal error event
+	//
+	// The error event is sent out when a fatal (non-recoverable)
+	// error has occurred.  The object_id argument is the object
+	// where the error occurred, most often in response to a request
+	// to that object.  The code identifies the error and is defined
+	// by the object interface.  As such, each interface defines its
+	// own set of error codes.  The message is a brief description
+	// of the error, for (debugging) convenience.
+	Error func(self Display, objectId *wire.Object, code uint32, message *string) error
+
+	// # Acknowledge object ID deletion
+	//
+	// This event is used internally by the object ID management logic.
+	//
+	// When the server stops using an object created by the client, the server
+	// sends this event. In particular, after sending this event, the server
+	// will no longer send any events that contain the object as the receiver
+	// or as an argument.
+	//
+	// When the client receives this event, it knows that it can reuse the
+	// object ID.
+	DeleteId func(self Display, id uint32) error
+}
+
+func (S *DisplayListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		B = append(B, M.ReadUint())
+		code := M.ReadUint()
+		message, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Error
+		if D {
+			wire.DebugEvent(O, F == nil, "error", N[0], code, message)
+		}
+		if F != nil {
+			return F(wire.Wrap[Display](O), N[0], code, message)
+		}
+	case 1:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		id := M.ReadUint()
+		F := S.DeleteId
+		if D {
+			wire.DebugEvent(O, F == nil, "delete_id", id)
+		}
+		if F != nil {
+			return F(wire.Wrap[Display](O), id)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Asynchronous roundtrip
+//
+// The sync request asks the server to emit the 'done' event
+// on the returned [Callback] object.  Since requests are
+// handled in-order and events are delivered in-order, this can
+// be used as a barrier to ensure all previous requests and the
+// resulting events have been handled.
+//
+// The object returned by this request will be destroyed by the
+// compositor after the callback is fired and as such the client must not
+// attempt to use it after that point.
+//
+// The callback_data passed in the callback is undefined and should be ignored.
+func (S *Display) Sync() Callback {
+	O, C, M, D := wire.Prologue(*S)
+	var R Callback
+	R = wire.NewIdChild[Callback](C, M, O)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "sync", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Get global registry object
+//
+// This request creates a registry object that allows the client
+// to list and bind the global objects available from the
+// compositor.
+//
+// It should be noted that the server side resources consumed in
+// response to a get_registry request can only be released when the
+// client disconnects, not when the client side proxy is destroyed.
+// Therefore, clients should invoke get_registry as infrequently as
+// possible to avoid wasting memory.
+func (S *Display) GetRegistry() Registry {
+	O, C, M, D := wire.Prologue(*S)
+	var R Registry
+	R = wire.NewIdChild[Registry](C, M, O)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "get_registry", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Global error values
+//
+// These errors are global and can be emitted in response to any
+// server request.
+type DisplayError int32
+
+const (
+	DisplayErrorInvalidObject  DisplayError = 0
+	DisplayErrorInvalidMethod  DisplayError = 1
+	DisplayErrorNoMemory       DisplayError = 2
+	DisplayErrorImplementation DisplayError = 3
+)
+
+const strDisplayError = "invalid_objectinvalid_methodno_memoryimplementation"
+
+var idxDisplayError = [...]uint32{0, 14, 28, 37, 51}
+
+func (v DisplayError) String() string {
+	return wire.FmtEnumIntArr("DisplayError", strDisplayError, idxDisplayError[:], int32(v))
+}
+
+// # Global registry object
+//
+// The singleton global registry object.  The server has a number of
+// global objects that are available to all clients.  These objects
+// typically represent an actual object in the server (for example,
+// an input device) or they are singleton objects that provide
+// extension functionality.
+//
+// When a client creates a registry object, the registry object
+// will emit a global event for each global currently in the
+// registry.  Globals come and go as a result of device or
+// monitor hotplugs, reconfiguration or other events, and the
+// registry will send out global and global_remove events to
+// keep the client up to date with the changes.  To mark the end
+// of the initial burst of events, the client can use the
+// [Display.Sync] request immediately after calling
+// [Display.GetRegistry].
+//
+// A client can bind to a global object by using the bind
+// request.  This creates a client-side handle that lets the object
+// emit events to the client and lets the client invoke requests on
+// the object.
+type Registry wire.Wrapper[registry]
+
+type registry struct{}
+
+func (registry) Interface() *wire.Interface {
+	return &registryIface
+}
+
+var registryIface = wire.Interface{
+	Name:       "wl_registry",
+	Dispatcher: &RegistryListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0, 0},
+}
+
+func (S *Registry) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Registry].
+func (S *Registry) SetListener(l *RegistryListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(registryIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type RegistryListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Announce global object
+	//
+	// Notify the client of global objects.
+	//
+	// The event notifies the client that a global object with
+	// the given name is now available, and it implements the
+	// given version of the given interface.
+	Global func(self Registry, name uint32, _interface *string, version uint32) error
+
+	// # Announce removal of global object
+	//
+	// Notify the client of removed global objects.
+	//
+	// This event notifies the client that the global identified
+	// by name is no longer available.  If the client bound to
+	// the global using the bind request, the client should now
+	// destroy that object.
+	//
+	// The object remains valid and requests to the object will be
+	// ignored until the client destroys it, to avoid races between
+	// the global going away and a client sending a request to it.
+	GlobalRemove func(self Registry, name uint32) error
+}
+
+func (S *RegistryListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		name := M.ReadUint()
+		_interface, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		version := M.ReadUint()
+		F := S.Global
+		if D {
+			wire.DebugEvent(O, F == nil, "global", name, _interface, version)
+		}
+		if F != nil {
+			return F(wire.Wrap[Registry](O), name, _interface, version)
+		}
+	case 1:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		name := M.ReadUint()
+		F := S.GlobalRemove
+		if D {
+			wire.DebugEvent(O, F == nil, "global_remove", name)
+		}
+		if F != nil {
+			return F(wire.Wrap[Registry](O), name)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Bind an object to the display
+//
+// Binds a new, client-created object to the server using the
+// specified name as the identifier.
+func (S *Registry) Bind[T wire.IsWrapper[U], U wire.Type](name uint32, version uint32) T {
+	O, C, M, D := wire.Prologue(*S)
+	var R T
+	M.WriteUint(name)
+	R = wire.NewIdDyn[T](C, M, version)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "bind", name, (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Callback object
+//
+// Clients can handle the 'done' event to get notified when
+// the related request is done.
+//
+// Note, because [Callback] objects are created from multiple independent
+// factory interfaces, the [Callback] interface is frozen at version 1.
+type Callback wire.Wrapper[callback]
+
+type callback struct{}
+
+func (callback) Interface() *wire.Interface {
+	return &callbackIface
+}
+
+var callbackIface = wire.Interface{
+	Name:       "wl_callback",
+	Dispatcher: &CallbackListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0},
+}
+
+func (S *Callback) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Callback].
+func (S *Callback) SetListener(l *CallbackListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(callbackIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type CallbackListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Done event
+	//
+	// Notify the client when the related request is done.
+	Done func(self Callback, callbackData uint32) error
+}
+
+func (S *CallbackListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		callbackData := M.ReadUint()
+		F := S.Done
+		if D {
+			wire.DebugEvent(O, F == nil, "done", callbackData)
+		}
+		if F != nil {
+			return F(wire.Wrap[Callback](O), callbackData)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # The compositor singleton
+//
+// A compositor.  This object is a singleton global.  The
+// compositor is in charge of combining the contents of multiple
+// surfaces into one displayable output.
+type Compositor wire.Wrapper[compositor]
+
+type compositor struct{}
+
+func (compositor) Interface() *wire.Interface {
+	return &compositorIface
+}
+
+var compositorIface = wire.Interface{
+	Name:       "wl_compositor",
+	Dispatcher: nil,
+	ErrorStr:   nil,
+	NumFd:      nil,
+}
+
+func (S *Compositor) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// # Create new surface
+//
+// Ask the compositor to create a new surface.
+func (S *Compositor) CreateSurface() Surface {
+	O, C, M, D := wire.Prologue(*S)
+	var R Surface
+	R = wire.NewIdChild[Surface](C, M, O)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "create_surface", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Create new region
+//
+// Ask the compositor to create a new region.
+func (S *Compositor) CreateRegion() Region {
+	O, C, M, D := wire.Prologue(*S)
+	var R Region
+	R = wire.NewIdChild[Region](C, M, O)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "create_region", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Destroy Compositor
+//
+// This request destroys the [Compositor]. This has no effect on any other objects.
+func (S *Compositor) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # A shared memory pool
+//
+// The [ShmPool] object encapsulates a piece of memory shared
+// between the compositor and client.  Through the [ShmPool]
+// object, the client can allocate shared memory [Buffer] objects.
+// All objects created through the same pool share the same
+// underlying mapped memory. Reusing the mapped memory avoids the
+// setup/teardown overhead and is useful when interactively resizing
+// a surface or for many small buffers.
+type ShmPool wire.Wrapper[shmPool]
+
+type shmPool struct{}
+
+func (shmPool) Interface() *wire.Interface {
+	return &shmPoolIface
+}
+
+var shmPoolIface = wire.Interface{
+	Name:       "wl_shm_pool",
+	Dispatcher: nil,
+	ErrorStr:   func(v uint32) string { return ShmPoolError(v).String() },
+	NumFd:      nil,
+}
+
+// # Create a buffer from the pool
+//
+// Create a [Buffer] object from the pool.
+//
+// The buffer is created offset bytes into the pool and has
+// width and height as specified.  The stride argument specifies
+// the number of bytes from the beginning of one row to the beginning
+// of the next.  The format is the pixel format of the buffer and
+// must be one of those advertised through the [ShmFormat] event.
+//
+// A buffer will keep a reference to the pool it was created from
+// so it is valid to destroy the pool immediately after creating
+// a buffer from it.
+func (S *ShmPool) CreateBuffer(offset int32, width int32, height int32, stride int32, format ShmFormat) Buffer {
+	O, C, M, D := wire.Prologue(*S)
+	var R Buffer
+	R = wire.NewIdChild[Buffer](C, M, O)
+	M.WriteInt(offset)
+	M.WriteInt(width)
+	M.WriteInt(height)
+	M.WriteInt(stride)
+	M.WriteUint(uint32(format))
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "create_buffer", (*wire.NewId)(wire.Unwrap(R)), offset, width, height, stride, format)
+	}
+	return R
+}
+
+// # Destroy the pool
+//
+// Destroy the shared memory pool.
+//
+// The mmapped memory will be released when all
+// buffers that have been created from this pool
+// are gone.
+func (S *ShmPool) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Change the size of the pool mapping
+//
+// This request will cause the server to remap the backing memory
+// for the pool from the file descriptor passed when the pool was
+// created, but using the new size.  This request can only be
+// used to make the pool bigger.
+//
+// This request only changes the amount of bytes that are mmapped
+// by the server and does not touch the file corresponding to the
+// file descriptor passed at creation time. It is the client's
+// responsibility to ensure that the file is at least as big as
+// the new pool size.
+func (S *ShmPool) Resize(size int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(size)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "resize", size)
+	}
+}
+
+// # ShmPool error values
+//
+// These errors can be emitted in response to [ShmPool] requests.
+type ShmPoolError int32
+
+const (
+	ShmPoolErrorInvalidFormat ShmPoolError = 0
+	ShmPoolErrorInvalidStride ShmPoolError = 1
+)
+
+const strShmPoolError = "invalid_formatinvalid_stride"
+
+var idxShmPoolError = [...]uint32{0, 14, 28}
+
+func (v ShmPoolError) String() string {
+	return wire.FmtEnumIntArr("ShmPoolError", strShmPoolError, idxShmPoolError[:], int32(v))
+}
+
+// # Shared memory support
+//
+// A singleton global object that provides support for shared
+// memory.
+//
+// Clients can create [ShmPool] objects using the create_pool
+// request.
+//
+// On binding the [Shm] object one or more format events
+// are emitted to inform clients about the valid pixel formats
+// that can be used for buffers.
+type Shm wire.Wrapper[shm]
+
+type shm struct{}
+
+func (shm) Interface() *wire.Interface {
+	return &shmIface
+}
+
+var shmIface = wire.Interface{
+	Name:       "wl_shm",
+	Dispatcher: &ShmListener{},
+	ErrorStr:   func(v uint32) string { return ShmError(v).String() },
+	NumFd:      []int{0},
+}
+
+func (S *Shm) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Shm].
+func (S *Shm) SetListener(l *ShmListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(shmIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type ShmListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Pixel format description
+	//
+	// Informs the client about a valid pixel format that
+	// can be used for buffers. Known formats include
+	// argb8888 and xrgb8888.
+	//
+	// Extensions to drm_fourcc.h (or the format enum) do not require
+	// increasing the [Shm] version; as a result, clients may receive format
+	// codes which were not in the list at the time the client was made.
+	Format func(self Shm, format ShmFormat) error
+}
+
+func (S *ShmListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		format := ShmFormat(M.ReadUint())
+		F := S.Format
+		if D {
+			wire.DebugEvent(O, F == nil, "format", format)
+		}
+		if F != nil {
+			return F(wire.Wrap[Shm](O), format)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Create a shm pool
+//
+// Create a new [ShmPool] object.
+//
+// The pool can be used to create shared memory based buffer
+// objects.  The server will mmap size bytes of the passed file
+// descriptor, to use as backing memory for the pool.
+func (S *Shm) CreatePool(fd int, size int32) ShmPool {
+	O, C, M, D := wire.Prologue(*S)
+	F := make([]int, 0, 1)
+	var R ShmPool
+	R = wire.NewIdChild[ShmPool](C, M, O)
+	F = append(F, fd)
+	M.WriteInt(size)
+	wire.Write(C, O, M, 0, F)
+	if D {
+		wire.DebugRequest(O, "create_pool", (*wire.NewId)(wire.Unwrap(R)), fd, size)
+	}
+	return R
+}
+
+// # Release the shm object
+//
+// Using this request a client can tell the server that it is not going to
+// use the shm object anymore.
+//
+// Objects created via this interface remain unaffected.
+func (S *Shm) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Shm error values
+//
+// These errors can be emitted in response to [Shm] requests.
+type ShmError int32
+
+const (
+	ShmErrorInvalidFormat ShmError = 0
+	ShmErrorInvalidStride ShmError = 1
+	ShmErrorInvalidFd     ShmError = 2
+)
+
+const strShmError = "invalid_formatinvalid_strideinvalid_fd"
+
+var idxShmError = [...]uint32{0, 14, 28, 38}
+
+func (v ShmError) String() string {
+	return wire.FmtEnumIntArr("ShmError", strShmError, idxShmError[:], int32(v))
+}
+
+// # Pixel formats
+//
+// This describes the memory layout of an individual pixel.
+//
+// All renderers should support argb8888 and xrgb8888 but any other
+// formats are optional and may not be supported by the particular
+// renderer in use.
+//
+// The drm format codes match the macros defined in drm_fourcc.h, except
+// argb8888 and xrgb8888. The formats actually supported by the compositor
+// will be reported by the format event. See drm_fourcc.h for more detailed
+// format descriptions.
+//
+// For all [Shm] formats and unless specified in another protocol
+// extension, pre-multiplied alpha is used for pixel values.
+type ShmFormat int32
+
+const (
+	ShmFormatArgb8888             ShmFormat = 0
+	ShmFormatXrgb8888             ShmFormat = 1
+	ShmFormatC8                   ShmFormat = 0x20203843
+	ShmFormatRgb332               ShmFormat = 0x38424752
+	ShmFormatBgr233               ShmFormat = 0x38524742
+	ShmFormatXrgb4444             ShmFormat = 0x32315258
+	ShmFormatXbgr4444             ShmFormat = 0x32314258
+	ShmFormatRgbx4444             ShmFormat = 0x32315852
+	ShmFormatBgrx4444             ShmFormat = 0x32315842
+	ShmFormatArgb4444             ShmFormat = 0x32315241
+	ShmFormatAbgr4444             ShmFormat = 0x32314241
+	ShmFormatRgba4444             ShmFormat = 0x32314152
+	ShmFormatBgra4444             ShmFormat = 0x32314142
+	ShmFormatXrgb1555             ShmFormat = 0x35315258
+	ShmFormatXbgr1555             ShmFormat = 0x35314258
+	ShmFormatRgbx5551             ShmFormat = 0x35315852
+	ShmFormatBgrx5551             ShmFormat = 0x35315842
+	ShmFormatArgb1555             ShmFormat = 0x35315241
+	ShmFormatAbgr1555             ShmFormat = 0x35314241
+	ShmFormatRgba5551             ShmFormat = 0x35314152
+	ShmFormatBgra5551             ShmFormat = 0x35314142
+	ShmFormatRgb565               ShmFormat = 0x36314752
+	ShmFormatBgr565               ShmFormat = 0x36314742
+	ShmFormatRgb888               ShmFormat = 0x34324752
+	ShmFormatBgr888               ShmFormat = 0x34324742
+	ShmFormatXbgr8888             ShmFormat = 0x34324258
+	ShmFormatRgbx8888             ShmFormat = 0x34325852
+	ShmFormatBgrx8888             ShmFormat = 0x34325842
+	ShmFormatAbgr8888             ShmFormat = 0x34324241
+	ShmFormatRgba8888             ShmFormat = 0x34324152
+	ShmFormatBgra8888             ShmFormat = 0x34324142
+	ShmFormatXrgb2101010          ShmFormat = 0x30335258
+	ShmFormatXbgr2101010          ShmFormat = 0x30334258
+	ShmFormatRgbx1010102          ShmFormat = 0x30335852
+	ShmFormatBgrx1010102          ShmFormat = 0x30335842
+	ShmFormatArgb2101010          ShmFormat = 0x30335241
+	ShmFormatAbgr2101010          ShmFormat = 0x30334241
+	ShmFormatRgba1010102          ShmFormat = 0x30334152
+	ShmFormatBgra1010102          ShmFormat = 0x30334142
+	ShmFormatYuyv                 ShmFormat = 0x56595559
+	ShmFormatYvyu                 ShmFormat = 0x55595659
+	ShmFormatUyvy                 ShmFormat = 0x59565955
+	ShmFormatVyuy                 ShmFormat = 0x59555956
+	ShmFormatAyuv                 ShmFormat = 0x56555941
+	ShmFormatNv12                 ShmFormat = 0x3231564e
+	ShmFormatNv21                 ShmFormat = 0x3132564e
+	ShmFormatNv16                 ShmFormat = 0x3631564e
+	ShmFormatNv61                 ShmFormat = 0x3136564e
+	ShmFormatYuv410               ShmFormat = 0x39565559
+	ShmFormatYvu410               ShmFormat = 0x39555659
+	ShmFormatYuv411               ShmFormat = 0x31315559
+	ShmFormatYvu411               ShmFormat = 0x31315659
+	ShmFormatYuv420               ShmFormat = 0x32315559
+	ShmFormatYvu420               ShmFormat = 0x32315659
+	ShmFormatYuv422               ShmFormat = 0x36315559
+	ShmFormatYvu422               ShmFormat = 0x36315659
+	ShmFormatYuv444               ShmFormat = 0x34325559
+	ShmFormatYvu444               ShmFormat = 0x34325659
+	ShmFormatR8                   ShmFormat = 0x20203852
+	ShmFormatR16                  ShmFormat = 0x20363152
+	ShmFormatRg88                 ShmFormat = 0x38384752
+	ShmFormatGr88                 ShmFormat = 0x38385247
+	ShmFormatRg1616               ShmFormat = 0x32334752
+	ShmFormatGr1616               ShmFormat = 0x32335247
+	ShmFormatXrgb16161616f        ShmFormat = 0x48345258
+	ShmFormatXbgr16161616f        ShmFormat = 0x48344258
+	ShmFormatArgb16161616f        ShmFormat = 0x48345241
+	ShmFormatAbgr16161616f        ShmFormat = 0x48344241
+	ShmFormatXyuv8888             ShmFormat = 0x56555958
+	ShmFormatVuy888               ShmFormat = 0x34325556
+	ShmFormatVuy101010            ShmFormat = 0x30335556
+	ShmFormatY210                 ShmFormat = 0x30313259
+	ShmFormatY212                 ShmFormat = 0x32313259
+	ShmFormatY216                 ShmFormat = 0x36313259
+	ShmFormatY410                 ShmFormat = 0x30313459
+	ShmFormatY412                 ShmFormat = 0x32313459
+	ShmFormatY416                 ShmFormat = 0x36313459
+	ShmFormatXvyu2101010          ShmFormat = 0x30335658
+	ShmFormatXvyu1216161616       ShmFormat = 0x36335658
+	ShmFormatXvyu16161616         ShmFormat = 0x38345658
+	ShmFormatY0l0                 ShmFormat = 0x304c3059
+	ShmFormatX0l0                 ShmFormat = 0x304c3058
+	ShmFormatY0l2                 ShmFormat = 0x324c3059
+	ShmFormatX0l2                 ShmFormat = 0x324c3058
+	ShmFormatYuv4208bit           ShmFormat = 0x38305559
+	ShmFormatYuv42010bit          ShmFormat = 0x30315559
+	ShmFormatXrgb8888A8           ShmFormat = 0x38415258
+	ShmFormatXbgr8888A8           ShmFormat = 0x38414258
+	ShmFormatRgbx8888A8           ShmFormat = 0x38415852
+	ShmFormatBgrx8888A8           ShmFormat = 0x38415842
+	ShmFormatRgb888A8             ShmFormat = 0x38413852
+	ShmFormatBgr888A8             ShmFormat = 0x38413842
+	ShmFormatRgb565A8             ShmFormat = 0x38413552
+	ShmFormatBgr565A8             ShmFormat = 0x38413542
+	ShmFormatNv24                 ShmFormat = 0x3432564e
+	ShmFormatNv42                 ShmFormat = 0x3234564e
+	ShmFormatP210                 ShmFormat = 0x30313250
+	ShmFormatP010                 ShmFormat = 0x30313050
+	ShmFormatP012                 ShmFormat = 0x32313050
+	ShmFormatP016                 ShmFormat = 0x36313050
+	ShmFormatAxbxgxrx106106106106 ShmFormat = 0x30314241
+	ShmFormatNv15                 ShmFormat = 0x3531564e
+	ShmFormatQ410                 ShmFormat = 0x30313451
+	ShmFormatQ401                 ShmFormat = 0x31303451
+	ShmFormatXrgb16161616         ShmFormat = 0x38345258
+	ShmFormatXbgr16161616         ShmFormat = 0x38344258
+	ShmFormatArgb16161616         ShmFormat = 0x38345241
+	ShmFormatAbgr16161616         ShmFormat = 0x38344241
+	ShmFormatC1                   ShmFormat = 0x20203143
+	ShmFormatC2                   ShmFormat = 0x20203243
+	ShmFormatC4                   ShmFormat = 0x20203443
+	ShmFormatD1                   ShmFormat = 0x20203144
+	ShmFormatD2                   ShmFormat = 0x20203244
+	ShmFormatD4                   ShmFormat = 0x20203444
+	ShmFormatD8                   ShmFormat = 0x20203844
+	ShmFormatR1                   ShmFormat = 0x20203152
+	ShmFormatR2                   ShmFormat = 0x20203252
+	ShmFormatR4                   ShmFormat = 0x20203452
+	ShmFormatR10                  ShmFormat = 0x20303152
+	ShmFormatR12                  ShmFormat = 0x20323152
+	ShmFormatAvuy8888             ShmFormat = 0x59555641
+	ShmFormatXvuy8888             ShmFormat = 0x59555658
+	ShmFormatP030                 ShmFormat = 0x30333050
+	ShmFormatRgb161616            ShmFormat = 0x38344752
+	ShmFormatBgr161616            ShmFormat = 0x38344742
+	ShmFormatR16f                 ShmFormat = 0x48202052
+	ShmFormatGr1616f              ShmFormat = 0x48205247
+	ShmFormatBgr161616f           ShmFormat = 0x48524742
+	ShmFormatR32f                 ShmFormat = 0x46202052
+	ShmFormatGr3232f              ShmFormat = 0x46205247
+	ShmFormatBgr323232f           ShmFormat = 0x46524742
+	ShmFormatAbgr32323232f        ShmFormat = 0x46384241
+	ShmFormatNv20                 ShmFormat = 0x3032564e
+	ShmFormatNv30                 ShmFormat = 0x3033564e
+	ShmFormatS010                 ShmFormat = 0x30313053
+	ShmFormatS210                 ShmFormat = 0x30313253
+	ShmFormatS410                 ShmFormat = 0x30313453
+	ShmFormatS012                 ShmFormat = 0x32313053
+	ShmFormatS212                 ShmFormat = 0x32313253
+	ShmFormatS412                 ShmFormat = 0x32313453
+	ShmFormatS016                 ShmFormat = 0x36313053
+	ShmFormatS216                 ShmFormat = 0x36313253
+	ShmFormatS416                 ShmFormat = 0x36313453
+	ShmFormatXvuy2101010          ShmFormat = 0x30335958
+	ShmFormatP230                 ShmFormat = 0x30333250
+	ShmFormatT430                 ShmFormat = 0x30333454
+	ShmFormatY8                   ShmFormat = 0x59455247
+	ShmFormatXyyy2101010          ShmFormat = 0x34415059
+)
+
+const strShmFormat = "argb8888xrgb8888c8rgb332bgr233xrgb4444xbgr4444rgbx4444bgrx4444argb4444abgr4444rgba4444bgra4444xrgb1555xbgr1555rgbx5551bgrx5551argb1555abgr1555rgba5551bgra5551rgb565bgr565rgb888bgr888xbgr8888rgbx8888bgrx8888abgr8888rgba8888bgra8888xrgb2101010xbgr2101010rgbx1010102bgrx1010102argb2101010abgr2101010rgba1010102bgra1010102yuyvyvyuuyvyvyuyayuvnv12nv21nv16nv61yuv410yvu410yuv411yvu411yuv420yvu420yuv422yvu422yuv444yvu444r8r16rg88gr88rg1616gr1616xrgb16161616fxbgr16161616fargb16161616fabgr16161616fxyuv8888vuy888vuy101010y210y212y216y410y412y416xvyu2101010xvyu12_16161616xvyu16161616y0l0x0l0y0l2x0l2yuv420_8bityuv420_10bitxrgb8888_a8xbgr8888_a8rgbx8888_a8bgrx8888_a8rgb888_a8bgr888_a8rgb565_a8bgr565_a8nv24nv42p210p010p012p016axbxgxrx106106106106nv15q410q401xrgb16161616xbgr16161616argb16161616abgr16161616c1c2c4d1d2d4d8r1r2r4r10r12avuy8888xvuy8888p030rgb161616bgr161616r16fgr1616fbgr161616fr32fgr3232fbgr323232fabgr32323232fnv20nv30s010s210s410s012s212s412s016s216s416xvuy2101010p230t430y8xyyy2101010"
+
+var mapShmFormat = map[int32]string{0: strShmFormat[0:8], 1: strShmFormat[8:16], 0x20203843: strShmFormat[16:18], 0x38424752: strShmFormat[18:24], 0x38524742: strShmFormat[24:30], 0x32315258: strShmFormat[30:38], 0x32314258: strShmFormat[38:46], 0x32315852: strShmFormat[46:54], 0x32315842: strShmFormat[54:62], 0x32315241: strShmFormat[62:70], 0x32314241: strShmFormat[70:78], 0x32314152: strShmFormat[78:86], 0x32314142: strShmFormat[86:94], 0x35315258: strShmFormat[94:102], 0x35314258: strShmFormat[102:110], 0x35315852: strShmFormat[110:118], 0x35315842: strShmFormat[118:126], 0x35315241: strShmFormat[126:134], 0x35314241: strShmFormat[134:142], 0x35314152: strShmFormat[142:150], 0x35314142: strShmFormat[150:158], 0x36314752: strShmFormat[158:164], 0x36314742: strShmFormat[164:170], 0x34324752: strShmFormat[170:176], 0x34324742: strShmFormat[176:182], 0x34324258: strShmFormat[182:190], 0x34325852: strShmFormat[190:198], 0x34325842: strShmFormat[198:206], 0x34324241: strShmFormat[206:214], 0x34324152: strShmFormat[214:222], 0x34324142: strShmFormat[222:230], 0x30335258: strShmFormat[230:241], 0x30334258: strShmFormat[241:252], 0x30335852: strShmFormat[252:263], 0x30335842: strShmFormat[263:274], 0x30335241: strShmFormat[274:285], 0x30334241: strShmFormat[285:296], 0x30334152: strShmFormat[296:307], 0x30334142: strShmFormat[307:318], 0x56595559: strShmFormat[318:322], 0x55595659: strShmFormat[322:326], 0x59565955: strShmFormat[326:330], 0x59555956: strShmFormat[330:334], 0x56555941: strShmFormat[334:338], 0x3231564e: strShmFormat[338:342], 0x3132564e: strShmFormat[342:346], 0x3631564e: strShmFormat[346:350], 0x3136564e: strShmFormat[350:354], 0x39565559: strShmFormat[354:360], 0x39555659: strShmFormat[360:366], 0x31315559: strShmFormat[366:372], 0x31315659: strShmFormat[372:378], 0x32315559: strShmFormat[378:384], 0x32315659: strShmFormat[384:390], 0x36315559: strShmFormat[390:396], 0x36315659: strShmFormat[396:402], 0x34325559: strShmFormat[402:408], 0x34325659: strShmFormat[408:414], 0x20203852: strShmFormat[414:416], 0x20363152: strShmFormat[416:419], 0x38384752: strShmFormat[419:423], 0x38385247: strShmFormat[423:427], 0x32334752: strShmFormat[427:433], 0x32335247: strShmFormat[433:439], 0x48345258: strShmFormat[439:452], 0x48344258: strShmFormat[452:465], 0x48345241: strShmFormat[465:478], 0x48344241: strShmFormat[478:491], 0x56555958: strShmFormat[491:499], 0x34325556: strShmFormat[499:505], 0x30335556: strShmFormat[505:514], 0x30313259: strShmFormat[514:518], 0x32313259: strShmFormat[518:522], 0x36313259: strShmFormat[522:526], 0x30313459: strShmFormat[526:530], 0x32313459: strShmFormat[530:534], 0x36313459: strShmFormat[534:538], 0x30335658: strShmFormat[538:549], 0x36335658: strShmFormat[549:564], 0x38345658: strShmFormat[564:576], 0x304c3059: strShmFormat[576:580], 0x304c3058: strShmFormat[580:584], 0x324c3059: strShmFormat[584:588], 0x324c3058: strShmFormat[588:592], 0x38305559: strShmFormat[592:603], 0x30315559: strShmFormat[603:615], 0x38415258: strShmFormat[615:626], 0x38414258: strShmFormat[626:637], 0x38415852: strShmFormat[637:648], 0x38415842: strShmFormat[648:659], 0x38413852: strShmFormat[659:668], 0x38413842: strShmFormat[668:677], 0x38413552: strShmFormat[677:686], 0x38413542: strShmFormat[686:695], 0x3432564e: strShmFormat[695:699], 0x3234564e: strShmFormat[699:703], 0x30313250: strShmFormat[703:707], 0x30313050: strShmFormat[707:711], 0x32313050: strShmFormat[711:715], 0x36313050: strShmFormat[715:719], 0x30314241: strShmFormat[719:739], 0x3531564e: strShmFormat[739:743], 0x30313451: strShmFormat[743:747], 0x31303451: strShmFormat[747:751], 0x38345258: strShmFormat[751:763], 0x38344258: strShmFormat[763:775], 0x38345241: strShmFormat[775:787], 0x38344241: strShmFormat[787:799], 0x20203143: strShmFormat[799:801], 0x20203243: strShmFormat[801:803], 0x20203443: strShmFormat[803:805], 0x20203144: strShmFormat[805:807], 0x20203244: strShmFormat[807:809], 0x20203444: strShmFormat[809:811], 0x20203844: strShmFormat[811:813], 0x20203152: strShmFormat[813:815], 0x20203252: strShmFormat[815:817], 0x20203452: strShmFormat[817:819], 0x20303152: strShmFormat[819:822], 0x20323152: strShmFormat[822:825], 0x59555641: strShmFormat[825:833], 0x59555658: strShmFormat[833:841], 0x30333050: strShmFormat[841:845], 0x38344752: strShmFormat[845:854], 0x38344742: strShmFormat[854:863], 0x48202052: strShmFormat[863:867], 0x48205247: strShmFormat[867:874], 0x48524742: strShmFormat[874:884], 0x46202052: strShmFormat[884:888], 0x46205247: strShmFormat[888:895], 0x46524742: strShmFormat[895:905], 0x46384241: strShmFormat[905:918], 0x3032564e: strShmFormat[918:922], 0x3033564e: strShmFormat[922:926], 0x30313053: strShmFormat[926:930], 0x30313253: strShmFormat[930:934], 0x30313453: strShmFormat[934:938], 0x32313053: strShmFormat[938:942], 0x32313253: strShmFormat[942:946], 0x32313453: strShmFormat[946:950], 0x36313053: strShmFormat[950:954], 0x36313253: strShmFormat[954:958], 0x36313453: strShmFormat[958:962], 0x30335958: strShmFormat[962:973], 0x30333250: strShmFormat[973:977], 0x30333454: strShmFormat[977:981], 0x59455247: strShmFormat[981:983], 0x34415059: strShmFormat[983:994]}
+
+func (v ShmFormat) String() string {
+	return wire.FmtEnumIntMap("ShmFormat", mapShmFormat, int32(v))
+}
+
+// # Content for a Surface
+//
+// A buffer provides the content for a [Surface]. Buffers are
+// created through factory interfaces such as [Shm], wp_linux_buffer_params
+// (from the linux-dmabuf protocol extension) or similar. It has a width and
+// a height and can be attached to a [Surface], but the mechanism by which a
+// client provides and updates the contents is defined by the buffer factory
+// interface.
+//
+// Color channels are assumed to be electrical rather than optical (in other
+// words, encoded with a transfer function) unless otherwise specified. If
+// the buffer uses a format that has an alpha channel, the alpha channel is
+// assumed to be premultiplied into the electrical color channel values
+// (after transfer function encoding) unless otherwise specified.
+//
+// Note, because [Buffer] objects are created from multiple independent
+// factory interfaces, the [Buffer] interface is frozen at version 1.
+type Buffer wire.Wrapper[buffer]
+
+type buffer struct{}
+
+func (buffer) Interface() *wire.Interface {
+	return &bufferIface
+}
+
+var bufferIface = wire.Interface{
+	Name:       "wl_buffer",
+	Dispatcher: &BufferListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0},
+}
+
+// SetListener sets the listener for events received by the [Buffer].
+func (S *Buffer) SetListener(l *BufferListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(bufferIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type BufferListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Compositor releases buffer
+	//
+	// Sent when this [Buffer] is no longer used by the compositor.
+	//
+	// For more information on when release events may or may not be sent,
+	// and what consequences it has, please see the description of
+	// [Surface.Attach].
+	//
+	// If a client receives a release event before the frame callback
+	// requested in the same [Surface.Commit] that attaches this
+	// [Buffer] to a surface, then the client is immediately free to
+	// reuse the buffer and its backing storage, and does not need a
+	// second buffer for the next surface content update. Typically
+	// this is possible, when the compositor maintains a copy of the
+	// [Surface] contents, e.g. as a GL texture. This is an important
+	// optimization for GL(ES) compositors with [Shm] clients.
+	Release func(self Buffer) error
+}
+
+func (S *BufferListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		F := S.Release
+		if D {
+			wire.DebugEvent(O, F == nil, "release")
+		}
+		if F != nil {
+			return F(wire.Wrap[Buffer](O))
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Destroy a buffer
+//
+// Destroy a buffer. If and how you need to release the backing
+// storage is defined by the buffer factory interface.
+//
+// For possible side-effects to a surface, see [Surface.Attach].
+func (S *Buffer) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Offer to transfer data
+//
+// A [DataOffer] represents a piece of data offered for transfer
+// by another client (the source client).  It is used by the
+// copy-and-paste and drag-and-drop mechanisms.  The offer
+// describes the different mime types that the data can be
+// converted to and provides the mechanism for transferring the
+// data directly from the source client.
+type DataOffer wire.Wrapper[dataOffer]
+
+type dataOffer struct{}
+
+func (dataOffer) Interface() *wire.Interface {
+	return &dataOfferIface
+}
+
+var dataOfferIface = wire.Interface{
+	Name:       "wl_data_offer",
+	Dispatcher: &DataOfferListener{},
+	ErrorStr:   func(v uint32) string { return DataOfferError(v).String() },
+	NumFd:      []int{0, 0, 0},
+}
+
+// SetListener sets the listener for events received by the [DataOffer].
+func (S *DataOffer) SetListener(l *DataOfferListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(dataOfferIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type DataOfferListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Advertise offered mime type
+	//
+	// Sent immediately after creating the [DataOffer] object.  One
+	// event per offered mime type.
+	Offer func(self DataOffer, mimeType *string) error
+
+	// # Notify the source-side available actions
+	//
+	// This event indicates the actions offered by the data source. It
+	// will be sent immediately after creating the [DataOffer] object,
+	// or anytime the source side changes its offered actions through
+	// [DataSource.SetActions].
+	SourceActions func(self DataOffer, sourceActions DataDeviceManagerDndAction) error
+
+	// # Notify the selected action
+	//
+	// This event indicates the action selected by the compositor after
+	// matching the source/destination side actions. Only one action (or
+	// none) will be offered here.
+	//
+	// This event can be emitted multiple times during the drag-and-drop
+	// operation in response to destination side action changes through
+	// [DataOffer.SetActions].
+	//
+	// This event will no longer be emitted after [DataDeviceListener.Drop]
+	// happened on the drag-and-drop destination, the client must
+	// honor the last action received, or the last preferred one set
+	// through [DataOffer.SetActions] when handling an "ask" action.
+	//
+	// Compositors may also change the selected action on the fly, mainly
+	// in response to keyboard modifier changes during the drag-and-drop
+	// operation.
+	//
+	// The most recent action received is always the valid one. Prior to
+	// receiving [DataDeviceListener.Drop], the chosen action may change (e.g.
+	// due to keyboard modifiers being pressed). At the time of receiving
+	// [DataDeviceListener.Drop] the drag-and-drop destination must honor the
+	// last action received.
+	//
+	// Action changes may still happen after [DataDeviceListener.Drop],
+	// especially on "ask" actions, where the drag-and-drop destination
+	// may choose another action afterwards. Action changes happening
+	// at this stage are always the result of inter-client negotiation, the
+	// compositor shall no longer be able to induce a different action.
+	//
+	// Upon "ask" actions, it is expected that the drag-and-drop destination
+	// may potentially choose a different action and/or mime type,
+	// based on [DataOfferListener.SourceActions] and finally chosen by the
+	// user (e.g. popping up a menu with the available options). The
+	// final [DataOffer.SetActions] and [DataOffer.Accept] requests
+	// must happen before the call to [DataOffer.Finish].
+	Action func(self DataOffer, dndAction DataDeviceManagerDndAction) error
+}
+
+func (S *DataOfferListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		mimeType, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		F := S.Offer
+		if D {
+			wire.DebugEvent(O, F == nil, "offer", mimeType)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataOffer](O), mimeType)
+		}
+	case 1:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		sourceActions := DataDeviceManagerDndAction(M.ReadUint())
+		F := S.SourceActions
+		if D {
+			wire.DebugEvent(O, F == nil, "source_actions", sourceActions)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataOffer](O), sourceActions)
+		}
+	case 2:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		dndAction := DataDeviceManagerDndAction(M.ReadUint())
+		F := S.Action
+		if D {
+			wire.DebugEvent(O, F == nil, "action", dndAction)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataOffer](O), dndAction)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Accept one of the offered mime types
+//
+// Indicate that the client can accept the given mime type, or
+// NULL for not accepted.
+//
+// For objects of version 2 or older, this request is used by the
+// client to give feedback whether the client can receive the given
+// mime type, or NULL if none is accepted; the feedback does not
+// determine whether the drag-and-drop operation succeeds or not.
+//
+// For objects of version 3 or newer, this request determines the
+// final result of the drag-and-drop operation. If the end result
+// is that no mime types were accepted, the drag-and-drop operation
+// will be cancelled and the corresponding drag source will receive
+// [DataSourceListener.Cancelled]. Clients may still use this event in
+// conjunction with [DataSourceListener.Action] for feedback.
+func (S *DataOffer) Accept(serial uint32, mimeType *string) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(serial)
+	M.WriteString(mimeType)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "accept", serial, mimeType)
+	}
+}
+
+// # Request that the data is transferred
+//
+// To transfer the offered data, the client issues this request
+// and indicates the mime type it wants to receive.  The transfer
+// happens through the passed file descriptor (typically created
+// with the pipe system call).  The source client writes the data
+// in the mime type representation requested and then closes the
+// file descriptor.
+//
+// The receiving client reads from the read end of the pipe until
+// EOF and then closes its end, at which point the transfer is
+// complete.
+//
+// This request may happen multiple times for different mime types,
+// both before and after [DataDeviceListener.Drop]. Drag-and-drop destination
+// clients may preemptively fetch data or examine it more closely to
+// determine acceptance.
+func (S *DataOffer) Receive(mimeType *string, fd int) {
+	O, C, M, D := wire.Prologue(*S)
+	F := make([]int, 0, 1)
+	M.WriteString(mimeType)
+	F = append(F, fd)
+	wire.Write(C, O, M, 1, F)
+	if D {
+		wire.DebugRequest(O, "receive", mimeType, fd)
+	}
+}
+
+// # Destroy data offer
+//
+// Destroy the data offer.
+func (S *DataOffer) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # The offer will no longer be used
+//
+// Notifies the compositor that the drag destination successfully
+// finished the drag-and-drop operation.
+//
+// Upon receiving this request, the compositor will emit
+// [DataSourceListener.DndFinished] on the drag source client.
+//
+// It is a client error to perform other requests than
+// [DataOffer.Destroy] after this one. It is also an error to perform
+// this request after a NULL mime type has been set in
+// [DataOffer.Accept] or no action was received through
+// [DataOfferListener.Action].
+//
+// If [DataOffer.Finish] request is received for a non drag and drop
+// operation, the invalid_finish protocol error is raised.
+func (S *DataOffer) Finish() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 3, nil)
+	if D {
+		wire.DebugRequest(O, "finish")
+	}
+}
+
+// # Set the available/preferred drag-and-drop actions
+//
+// Sets the actions that the destination side client supports for
+// this operation. This request may trigger the emission of
+// [DataSourceListener.Action] and [DataOfferListener.Action] events if the compositor
+// needs to change the selected action.
+//
+// This request can be called multiple times throughout the
+// drag-and-drop operation, typically in response to [DataDeviceListener.Enter]
+// or [DataDeviceListener.Motion] events.
+//
+// This request determines the final result of the drag-and-drop
+// operation. If the end result is that no action is accepted,
+// the drag source will receive [DataSourceListener.Cancelled].
+//
+// The dnd_actions argument must contain only values expressed in the
+// wl_data_device_manager.dnd_actions enum, and the preferred_action
+// argument must only contain one of those values set, otherwise it
+// will result in a protocol error.
+//
+// While managing an "ask" action, the destination drag-and-drop client
+// may perform further [DataOffer.Receive] requests, and is expected
+// to perform one last [DataOffer.SetActions] request with a preferred
+// action other than "ask" (and optionally [DataOffer.Accept]) before
+// requesting [DataOffer.Finish], in order to convey the action selected
+// by the user. If the preferred action is not in the
+// [DataOfferListener.SourceActions] mask, an error will be raised.
+//
+// If the "ask" action is dismissed (e.g. user cancellation), the client
+// is expected to perform [DataOffer.Destroy] right away.
+//
+// This request can only be made on drag-and-drop offers, a protocol error
+// will be raised otherwise.
+func (S *DataOffer) SetActions(dndActions DataDeviceManagerDndAction, preferredAction DataDeviceManagerDndAction) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(uint32(dndActions))
+	M.WriteUint(uint32(preferredAction))
+	wire.Write(C, O, M, 4, nil)
+	if D {
+		wire.DebugRequest(O, "set_actions", dndActions, preferredAction)
+	}
+}
+
+type DataOfferError int32
+
+const (
+	DataOfferErrorInvalidFinish     DataOfferError = 0
+	DataOfferErrorInvalidActionMask DataOfferError = 1
+	DataOfferErrorInvalidAction     DataOfferError = 2
+	DataOfferErrorInvalidOffer      DataOfferError = 3
+)
+
+const strDataOfferError = "invalid_finishinvalid_action_maskinvalid_actioninvalid_offer"
+
+var idxDataOfferError = [...]uint32{0, 14, 33, 47, 60}
+
+func (v DataOfferError) String() string {
+	return wire.FmtEnumIntArr("DataOfferError", strDataOfferError, idxDataOfferError[:], int32(v))
+}
+
+// # Offer to transfer data
+//
+// The [DataSource] object is the source side of a [DataOffer].
+// It is created by the source client in a data transfer and
+// provides a way to describe the offered data and a way to respond
+// to requests to transfer the data.
+type DataSource wire.Wrapper[dataSource]
+
+type dataSource struct{}
+
+func (dataSource) Interface() *wire.Interface {
+	return &dataSourceIface
+}
+
+var dataSourceIface = wire.Interface{
+	Name:       "wl_data_source",
+	Dispatcher: &DataSourceListener{},
+	ErrorStr:   func(v uint32) string { return DataSourceError(v).String() },
+	NumFd:      []int{0, 1, 0, 0, 0, 0},
+}
+
+// SetListener sets the listener for events received by the [DataSource].
+func (S *DataSource) SetListener(l *DataSourceListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(dataSourceIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type DataSourceListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # A target accepts an offered mime type
+	//
+	// Sent when a target accepts pointer_focus or motion events.  If
+	// a target does not accept any of the offered types, type is NULL.
+	//
+	// Used for feedback during drag-and-drop.
+	Target func(self DataSource, mimeType *string) error
+
+	// # Send the data
+	//
+	// Request for data from the client.  Send the data as the
+	// specified mime type over the passed file descriptor, then
+	// close it.
+	Send func(self DataSource, mimeType *string, fd int) error
+
+	// # Selection was cancelled
+	//
+	// This data source is no longer valid. There are several reasons why
+	// this could happen:
+	//
+	// - The data source has been replaced by another data source.
+	// - The drag-and-drop operation was performed, but the drop destination
+	//   did not accept any of the mime types offered through
+	//   [DataSourceListener.Target].
+	// - The drag-and-drop operation was performed, but the drop destination
+	//   did not select any of the actions present in the mask offered through
+	//   [DataSourceListener.Action].
+	// - The drag-and-drop operation was performed but didn't happen over a
+	//   surface.
+	// - The compositor cancelled the drag-and-drop operation (e.g. compositor
+	//   dependent timeouts to avoid stale drag-and-drop transfers).
+	//
+	// The client should clean up and destroy this data source.
+	//
+	// For objects of version 2 or older, [DataSourceListener.Cancelled] will
+	// only be emitted if the data source was replaced by another data
+	// source.
+	Cancelled func(self DataSource) error
+
+	// # The drag-and-drop operation physically finished
+	//
+	// The user performed the drop action. This event does not indicate
+	// acceptance, [DataSourceListener.Cancelled] may still be emitted afterwards
+	// if the drop destination does not accept any mime type.
+	//
+	// However, this event might not be received if the compositor cancelled
+	// the drag-and-drop operation before this event could happen.
+	//
+	// Note that the data_source may still be used in the future and should
+	// not be destroyed here.
+	DndDropPerformed func(self DataSource) error
+
+	// # The drag-and-drop operation concluded
+	//
+	// The drop destination finished interoperating with this data
+	// source, so the client is now free to destroy this data source and
+	// free all associated data.
+	//
+	// If the action used to perform the operation was "move", the
+	// source can now delete the transferred data.
+	DndFinished func(self DataSource) error
+
+	// # Notify the selected action
+	//
+	// This event indicates the action selected by the compositor after
+	// matching the source/destination side actions. Only one action (or
+	// none) will be offered here.
+	//
+	// This event can be emitted multiple times during the drag-and-drop
+	// operation, mainly in response to destination side changes through
+	// [DataOffer.SetActions], and as the data device enters/leaves
+	// surfaces.
+	//
+	// It is only possible to receive this event after
+	// [DataSourceListener.DndDropPerformed] if the drag-and-drop operation
+	// ended in an "ask" action, in which case the final [DataSourceListener.Action]
+	// event will happen immediately before [DataSourceListener.DndFinished].
+	//
+	// Compositors may also change the selected action on the fly, mainly
+	// in response to keyboard modifier changes during the drag-and-drop
+	// operation.
+	//
+	// The most recent action received is always the valid one. The chosen
+	// action may change alongside negotiation (e.g. an "ask" action can turn
+	// into a "move" operation), so the effects of the final action must
+	// always be applied in [DataSourceListener.DndFinished].
+	//
+	// Clients can trigger cursor surface changes from this point, so
+	// they reflect the current action.
+	Action func(self DataSource, dndAction DataDeviceManagerDndAction) error
+}
+
+func (S *DataSourceListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		mimeType, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		F := S.Target
+		if D {
+			wire.DebugEvent(O, F == nil, "target", mimeType)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O), mimeType)
+		}
+	case 1:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		mimeType, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		fd := M.Fd[0]
+		F := S.Send
+		if D {
+			wire.DebugEvent(O, F == nil, "send", mimeType, fd)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O), mimeType, fd)
+		}
+	case 2:
+		F := S.Cancelled
+		if D {
+			wire.DebugEvent(O, F == nil, "cancelled")
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O))
+		}
+	case 3:
+		F := S.DndDropPerformed
+		if D {
+			wire.DebugEvent(O, F == nil, "dnd_drop_performed")
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O))
+		}
+	case 4:
+		F := S.DndFinished
+		if D {
+			wire.DebugEvent(O, F == nil, "dnd_finished")
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O))
+		}
+	case 5:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		dndAction := DataDeviceManagerDndAction(M.ReadUint())
+		F := S.Action
+		if D {
+			wire.DebugEvent(O, F == nil, "action", dndAction)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataSource](O), dndAction)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Add an offered mime type
+//
+// This request adds a mime type to the set of mime types
+// advertised to targets.  Can be called several times to offer
+// multiple types.
+func (S *DataSource) Offer(mimeType *string) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteString(mimeType)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "offer", mimeType)
+	}
+}
+
+// # Destroy the data source
+//
+// Destroy the data source.
+func (S *DataSource) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Set the available drag-and-drop actions
+//
+// Sets the actions that the source side client supports for this
+// operation. This request may trigger [DataSourceListener.Action] and
+// [DataOfferListener.Action] events if the compositor needs to change the
+// selected action.
+//
+// The dnd_actions argument must contain only values expressed in the
+// wl_data_device_manager.dnd_actions enum, otherwise it will result
+// in a protocol error.
+//
+// This request must be made once only, and can only be made on sources
+// used in drag-and-drop, so it must be performed before
+// [DataDevice.StartDrag]. Attempting to use the source other than
+// for drag-and-drop will raise a protocol error.
+func (S *DataSource) SetActions(dndActions DataDeviceManagerDndAction) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(uint32(dndActions))
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "set_actions", dndActions)
+	}
+}
+
+type DataSourceError int32
+
+const (
+	DataSourceErrorInvalidActionMask DataSourceError = 0
+	DataSourceErrorInvalidSource     DataSourceError = 1
+)
+
+const strDataSourceError = "invalid_action_maskinvalid_source"
+
+var idxDataSourceError = [...]uint32{0, 19, 33}
+
+func (v DataSourceError) String() string {
+	return wire.FmtEnumIntArr("DataSourceError", strDataSourceError, idxDataSourceError[:], int32(v))
+}
+
+// # Data transfer device
+//
+// There is one [DataDevice] per seat which can be obtained
+// from the global [DataDeviceManager] singleton.
+//
+// A [DataDevice] provides access to inter-client data transfer
+// mechanisms such as copy-and-paste and drag-and-drop.
+type DataDevice wire.Wrapper[dataDevice]
+
+type dataDevice struct{}
+
+func (dataDevice) Interface() *wire.Interface {
+	return &dataDeviceIface
+}
+
+var dataDeviceIface = wire.Interface{
+	Name:       "wl_data_device",
+	Dispatcher: &DataDeviceListener{},
+	ErrorStr:   func(v uint32) string { return DataDeviceError(v).String() },
+	NumFd:      []int{0, 0, 0, 0, 0, 0},
+}
+
+func (S *DataDevice) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [DataDevice].
+func (S *DataDevice) SetListener(l *DataDeviceListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(dataDeviceIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type DataDeviceListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Introduce a new DataOffer
+	//
+	// The data_offer event introduces a new [DataOffer] object,
+	// which will subsequently be used in either the
+	// data_device.enter event (for drag-and-drop) or the
+	// data_device.selection event (for selections).  Immediately
+	// following the data_device.data_offer event, the new data_offer
+	// object will send out data_offer.offer events to describe the
+	// mime types it offers.
+	DataOffer func(self DataDevice, id DataOffer) error
+
+	// # Initiate drag-and-drop session
+	//
+	// This event is sent when an active drag-and-drop pointer enters
+	// a surface owned by the client.  The position of the pointer at
+	// enter time is provided by the x and y arguments, in surface-local
+	// coordinates.
+	Enter func(self DataDevice, serial uint32, surface Surface, x float64, y float64, id DataOffer) error
+
+	// # End drag-and-drop session
+	//
+	// This event is sent when the drag-and-drop pointer leaves the
+	// surface and the session ends.  The client must destroy the
+	// [DataOffer] introduced at enter time at this point.
+	Leave func(self DataDevice) error
+
+	// # Drag-and-drop session motion
+	//
+	// This event is sent when the drag-and-drop pointer moves within
+	// the currently focused surface. The new position of the pointer
+	// is provided by the x and y arguments, in surface-local
+	// coordinates.
+	Motion func(self DataDevice, time uint32, x float64, y float64) error
+
+	// # End drag-and-drop session successfully
+	//
+	// The event is sent when a drag-and-drop operation is ended
+	// because the implicit grab is removed.
+	//
+	// The drag-and-drop destination is expected to honor the last action
+	// received through [DataOfferListener.Action], if the resulting action is
+	// "copy" or "move", the destination can still perform
+	// [DataOffer.Receive] requests, and is expected to end all
+	// transfers with a [DataOffer.Finish] request.
+	//
+	// If the resulting action is "ask", the action will not be considered
+	// final. The drag-and-drop destination is expected to perform one last
+	// [DataOffer.SetActions] request, or [DataOffer.Destroy] in order
+	// to cancel the operation.
+	Drop func(self DataDevice) error
+
+	// # Advertise new selection
+	//
+	// The selection event is sent out to notify the client of a new
+	// [DataOffer] for the selection for this device.  The
+	// data_device.data_offer and the data_offer.offer events are
+	// sent out immediately before this event to introduce the data
+	// offer object.  The selection event is sent to a client
+	// immediately before receiving keyboard focus and when a new
+	// selection is set while the client has keyboard focus.  The
+	// data_offer is valid until a new data_offer or NULL is received
+	// or until the client loses keyboard focus.  Switching surface with
+	// keyboard focus within the same client doesn't mean a new selection
+	// will be sent.  The client must destroy the previous selection
+	// data_offer, if any, upon receiving this event.
+	Selection func(self DataDevice, id DataOffer) error
+}
+
+func (S *DataDeviceListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		id, _id := wire.ReadNewId[DataOffer](O.Conn(), M, O)
+		F := S.DataOffer
+		if D {
+			wire.DebugEvent(O, F == nil, "data_offer", _id)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O), id)
+		}
+	case 1:
+		B := make([]uint32, 0, 2)
+		J := make([]*wire.Object, 0, 2)
+		if err := M.BoundsCheck(20); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		B = append(B, M.ReadUint())
+		x := M.ReadFixed()
+		y := M.ReadFixed()
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Enter
+		if D {
+			wire.DebugEvent(O, F == nil, "enter", serial, N[0], x, y, N[1])
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O), serial, wire.Wrap[Surface](N[0]), x, y, wire.Wrap[DataOffer](N[1]))
+		}
+	case 2:
+		F := S.Leave
+		if D {
+			wire.DebugEvent(O, F == nil, "leave")
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O))
+		}
+	case 3:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		time := M.ReadUint()
+		x := M.ReadFixed()
+		y := M.ReadFixed()
+		F := S.Motion
+		if D {
+			wire.DebugEvent(O, F == nil, "motion", time, x, y)
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O), time, x, y)
+		}
+	case 4:
+		F := S.Drop
+		if D {
+			wire.DebugEvent(O, F == nil, "drop")
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O))
+		}
+	case 5:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Selection
+		if D {
+			wire.DebugEvent(O, F == nil, "selection", N[0])
+		}
+		if F != nil {
+			return F(wire.Wrap[DataDevice](O), wire.Wrap[DataOffer](N[0]))
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Start drag-and-drop operation
+//
+// This request asks the compositor to start a drag-and-drop
+// operation on behalf of the client.
+//
+// The source argument is the data source that provides the data
+// for the eventual data transfer. If source is NULL, enter, leave
+// and motion events are sent only to the client that initiated the
+// drag and the client is expected to handle the data passing
+// internally. If source is destroyed, the drag-and-drop session will be
+// cancelled.
+//
+// The origin surface is the surface where the drag originates and
+// the client must have an active implicit grab that matches the
+// serial.
+//
+// The icon surface is an optional (can be NULL) surface that
+// provides an icon to be moved around with the cursor.  Initially,
+// the top-left corner of the icon surface is placed at the cursor
+// hotspot, but subsequent [Surface.Offset] requests can move the
+// relative position. Attach requests must be confirmed with
+// [Surface.Commit] as usual. The icon surface is given the role of
+// a drag-and-drop icon. If the icon surface already has another role,
+// it raises a protocol error.
+//
+// The input region is ignored for [Surfaces] with the role of a
+// drag-and-drop icon.
+//
+// The given source may not be used in any further set_selection or
+// start_drag requests. Attempting to reuse a previously-used source
+// may send a used_source error.
+func (S *DataDevice) StartDrag(source DataSource, origin Surface, icon Surface, serial uint32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(source).Id())
+	M.WriteUint(wire.Unwrap(origin).Id())
+	M.WriteUint(wire.Unwrap(icon).Id())
+	M.WriteUint(serial)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "start_drag", source, origin, icon, serial)
+	}
+}
+
+// # Copy data to the selection
+//
+// This request asks the compositor to set the selection
+// to the data from the source on behalf of the client.
+//
+// To unset the selection, set the source to NULL.
+//
+// The given source may not be used in any further set_selection or
+// start_drag requests. Attempting to reuse a previously-used source
+// may send a used_source error.
+func (S *DataDevice) SetSelection(source DataSource, serial uint32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(source).Id())
+	M.WriteUint(serial)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "set_selection", source, serial)
+	}
+}
+
+// # Destroy data device
+//
+// This request destroys the data device.
+func (S *DataDevice) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+type DataDeviceError int32
+
+const (
+	DataDeviceErrorRole       DataDeviceError = 0
+	DataDeviceErrorUsedSource DataDeviceError = 1
+)
+
+const strDataDeviceError = "roleused_source"
+
+var idxDataDeviceError = [...]uint32{0, 4, 15}
+
+func (v DataDeviceError) String() string {
+	return wire.FmtEnumIntArr("DataDeviceError", strDataDeviceError, idxDataDeviceError[:], int32(v))
+}
+
+// # Data transfer interface
+//
+// The [DataDeviceManager] is a singleton global object that
+// provides access to inter-client data transfer mechanisms such as
+// copy-and-paste and drag-and-drop.  These mechanisms are tied to
+// a [Seat] and this interface lets a client get a [DataDevice]
+// corresponding to a [Seat].
+//
+// Depending on the version bound, the objects created from the bound
+// [DataDeviceManager] object will have different requirements for
+// functioning properly. See [DataSource.SetActions],
+// [DataOffer.Accept] and [DataOffer.Finish] for details.
+type DataDeviceManager wire.Wrapper[dataDeviceManager]
+
+type dataDeviceManager struct{}
+
+func (dataDeviceManager) Interface() *wire.Interface {
+	return &dataDeviceManagerIface
+}
+
+var dataDeviceManagerIface = wire.Interface{
+	Name:       "wl_data_device_manager",
+	Dispatcher: nil,
+	ErrorStr:   nil,
+	NumFd:      nil,
+}
+
+func (S *DataDeviceManager) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// # Create a new data source
+//
+// Create a new data source.
+func (S *DataDeviceManager) CreateDataSource() DataSource {
+	O, C, M, D := wire.Prologue(*S)
+	var R DataSource
+	R = wire.NewIdChild[DataSource](C, M, O)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "create_data_source", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Create a new data device
+//
+// Create a new data device for a given seat.
+func (S *DataDeviceManager) GetDataDevice(seat Seat) DataDevice {
+	O, C, M, D := wire.Prologue(*S)
+	var R DataDevice
+	R = wire.NewIdChild[DataDevice](C, M, O)
+	M.WriteUint(wire.Unwrap(seat).Id())
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "get_data_device", (*wire.NewId)(wire.Unwrap(R)), seat)
+	}
+	return R
+}
+
+// # Destroy DataDeviceManager
+//
+// This request destroys the [DataDeviceManager]. This has no effect on any other
+// objects.
+func (S *DataDeviceManager) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Drag and drop actions
+//
+// This is a bitmask of the available/preferred actions in a
+// drag-and-drop operation.
+//
+// In the compositor, the selected action is a result of matching the
+// actions offered by the source and destination sides.  "action" events
+// with a "none" action will be sent to both source and destination if
+// there is no match. All further checks will effectively happen on
+// (source actions ∩ destination actions).
+//
+// In addition, compositors may also pick different actions in
+// reaction to key modifiers being pressed. One common design that
+// is used in major toolkits (and the behavior recommended for
+// compositors) is:
+//
+//   - If no modifiers are pressed, the first match (in bit order)
+//     will be used.
+//   - Pressing Shift selects "move", if enabled in the mask.
+//   - Pressing Control selects "copy", if enabled in the mask.
+//
+// Behavior beyond that is considered implementation-dependent.
+// Compositors may for example bind other modifiers (like Alt/Meta)
+// or drags initiated with other buttons than BTN_LEFT to specific
+// actions (e.g. "ask").
+type DataDeviceManagerDndAction uint32
+
+const (
+	DataDeviceManagerDndActionNone DataDeviceManagerDndAction = 0
+	DataDeviceManagerDndActionCopy DataDeviceManagerDndAction = 1
+	DataDeviceManagerDndActionMove DataDeviceManagerDndAction = 2
+	DataDeviceManagerDndActionAsk  DataDeviceManagerDndAction = 4
+)
+
+func (v DataDeviceManagerDndAction) String() string {
+	return wire.FmtEnumUint("DataDeviceManagerDndAction", uint32(v))
+}
+
+// # Create desktop-style surfaces
+//
+// This interface is implemented by servers that provide
+// desktop-style user interfaces.
+//
+// It allows clients to associate a [ShellSurface] with
+// a basic surface.
+//
+// Note! This protocol is deprecated and not intended for production use.
+// For desktop-style user interfaces, use xdg_shell. Compositors and clients
+// should not implement this interface.
+type Shell wire.Wrapper[shell]
+
+type shell struct{}
+
+func (shell) Interface() *wire.Interface {
+	return &shellIface
+}
+
+var shellIface = wire.Interface{
+	Name:       "wl_shell",
+	Dispatcher: nil,
+	ErrorStr:   func(v uint32) string { return ShellError(v).String() },
+	NumFd:      nil,
+}
+
+func (S *Shell) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// # Create a shell surface from a surface
+//
+// Create a shell surface for an existing surface. This gives
+// the [Surface] the role of a shell surface. If the [Surface]
+// already has another role, it raises a protocol error.
+//
+// Only one shell surface can be associated with a given surface.
+func (S *Shell) GetShellSurface(surface Surface) ShellSurface {
+	O, C, M, D := wire.Prologue(*S)
+	var R ShellSurface
+	R = wire.NewIdChild[ShellSurface](C, M, O)
+	M.WriteUint(wire.Unwrap(surface).Id())
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "get_shell_surface", (*wire.NewId)(wire.Unwrap(R)), surface)
+	}
+	return R
+}
+
+type ShellError int32
+
+const (
+	ShellErrorRole ShellError = 0
+)
+
+const strShellError = "role"
+
+var idxShellError = [...]uint32{0, 4}
+
+func (v ShellError) String() string {
+	return wire.FmtEnumIntArr("ShellError", strShellError, idxShellError[:], int32(v))
+}
+
+// # Desktop-style metadata interface
+//
+// An interface that may be implemented by a [Surface], for
+// implementations that provide a desktop-style user interface.
+//
+// It provides requests to treat surfaces like toplevel, fullscreen
+// or popup windows, move, resize or maximize them, associate
+// metadata like title and class, etc.
+//
+// On the server side the object is automatically destroyed when
+// the related [Surface] is destroyed. On the client side,
+// wl_shell_surface_destroy() must be called before destroying
+// the [Surface] object.
+type ShellSurface wire.Wrapper[shellSurface]
+
+type shellSurface struct{}
+
+func (shellSurface) Interface() *wire.Interface {
+	return &shellSurfaceIface
+}
+
+var shellSurfaceIface = wire.Interface{
+	Name:       "wl_shell_surface",
+	Dispatcher: &ShellSurfaceListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0, 0, 0},
+}
+
+func (S *ShellSurface) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [ShellSurface].
+func (S *ShellSurface) SetListener(l *ShellSurfaceListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(shellSurfaceIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type ShellSurfaceListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Ping client
+	//
+	// Ping a client to check if it is receiving events and sending
+	// requests. A client is expected to reply with a pong request.
+	Ping func(self ShellSurface, serial uint32) error
+
+	// # Suggest resize
+	//
+	// The configure event asks the client to resize its surface.
+	//
+	// The size is a hint, in the sense that the client is free to
+	// ignore it if it doesn't resize, pick a smaller size (to
+	// satisfy aspect ratio or resize in steps of NxM pixels).
+	//
+	// The edges parameter provides a hint about how the surface
+	// was resized. The client may use this information to decide
+	// how to adjust its content to the new size (e.g. a scrolling
+	// area might adjust its content position to leave the viewable
+	// content unmoved).
+	//
+	// The client is free to dismiss all but the last configure
+	// event it received.
+	//
+	// The width and height arguments specify the size of the window
+	// in surface-local coordinates.
+	Configure func(self ShellSurface, edges ShellSurfaceResize, width int32, height int32) error
+
+	// # Popup interaction is done
+	//
+	// The popup_done event is sent out when a popup grab is broken,
+	// that is, when the user clicks a surface that doesn't belong
+	// to the client owning the popup surface.
+	PopupDone func(self ShellSurface) error
+}
+
+func (S *ShellSurfaceListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		F := S.Ping
+		if D {
+			wire.DebugEvent(O, F == nil, "ping", serial)
+		}
+		if F != nil {
+			return F(wire.Wrap[ShellSurface](O), serial)
+		}
+	case 1:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		edges := ShellSurfaceResize(M.ReadUint())
+		width := M.ReadInt()
+		height := M.ReadInt()
+		F := S.Configure
+		if D {
+			wire.DebugEvent(O, F == nil, "configure", edges, width, height)
+		}
+		if F != nil {
+			return F(wire.Wrap[ShellSurface](O), edges, width, height)
+		}
+	case 2:
+		F := S.PopupDone
+		if D {
+			wire.DebugEvent(O, F == nil, "popup_done")
+		}
+		if F != nil {
+			return F(wire.Wrap[ShellSurface](O))
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Respond to a ping event
+//
+// A client must respond to a ping event with a pong request or
+// the client may be deemed unresponsive.
+func (S *ShellSurface) Pong(serial uint32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(serial)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "pong", serial)
+	}
+}
+
+// # Start an interactive move
+//
+// Start a pointer-driven move of the surface.
+//
+// This request must be used in response to a button press event.
+// The server may ignore move requests depending on the state of
+// the surface (e.g. fullscreen or maximized).
+func (S *ShellSurface) Move(seat Seat, serial uint32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(seat).Id())
+	M.WriteUint(serial)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "move", seat, serial)
+	}
+}
+
+// # Start an interactive resize
+//
+// Start a pointer-driven resizing of the surface.
+//
+// This request must be used in response to a button press event.
+// The server may ignore resize requests depending on the state of
+// the surface (e.g. fullscreen or maximized).
+func (S *ShellSurface) Resize(seat Seat, serial uint32, edges ShellSurfaceResize) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(seat).Id())
+	M.WriteUint(serial)
+	M.WriteUint(uint32(edges))
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "resize", seat, serial, edges)
+	}
+}
+
+// # Make the surface a toplevel surface
+//
+// Map the surface as a toplevel surface.
+//
+// A toplevel surface is not fullscreen, maximized or transient.
+func (S *ShellSurface) SetToplevel() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 3, nil)
+	if D {
+		wire.DebugRequest(O, "set_toplevel")
+	}
+}
+
+// # Make the surface a transient surface
+//
+// Map the surface relative to an existing surface.
+//
+// The x and y arguments specify the location of the upper left
+// corner of the surface relative to the upper left corner of the
+// parent surface, in surface-local coordinates.
+//
+// The flags argument controls details of the transient behaviour.
+func (S *ShellSurface) SetTransient(parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(parent).Id())
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteUint(uint32(flags))
+	wire.Write(C, O, M, 4, nil)
+	if D {
+		wire.DebugRequest(O, "set_transient", parent, x, y, flags)
+	}
+}
+
+// # Make the surface a fullscreen surface
+//
+// Map the surface as a fullscreen surface.
+//
+// If an output parameter is given then the surface will be made
+// fullscreen on that output. If the client does not specify the
+// output then the compositor will apply its policy - usually
+// choosing the output on which the surface has the biggest surface
+// area.
+//
+// The client may specify a method to resolve a size conflict
+// between the output size and the surface size - this is provided
+// through the method parameter.
+//
+// The framerate parameter is used only when the method is set
+// to "driver", to indicate the preferred framerate. A value of 0
+// indicates that the client does not care about framerate.  The
+// framerate is specified in mHz, that is framerate of 60000 is 60Hz.
+//
+// A method of "scale" or "driver" implies a scaling operation of
+// the surface, either via a direct scaling operation or a change of
+// the output mode. This will override any kind of output scaling, so
+// that mapping a surface with a buffer size equal to the mode can
+// fill the screen independent of buffer_scale.
+//
+// A method of "fill" means we don't scale up the buffer, however
+// any output scale is applied. This means that you may run into
+// an edge case where the application maps a buffer with the same
+// size of the output mode but buffer_scale 1 (thus making a
+// surface larger than the output). In this case it is allowed to
+// downscale the results to fit the screen.
+//
+// The compositor must reply to this request with a configure event
+// with the dimensions for the output on which the surface will
+// be made fullscreen.
+func (S *ShellSurface) SetFullscreen(method ShellSurfaceFullscreenMethod, framerate uint32, output Output) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(uint32(method))
+	M.WriteUint(framerate)
+	M.WriteUint(wire.Unwrap(output).Id())
+	wire.Write(C, O, M, 5, nil)
+	if D {
+		wire.DebugRequest(O, "set_fullscreen", method, framerate, output)
+	}
+}
+
+// # Make the surface a popup surface
+//
+// Map the surface as a popup.
+//
+// A popup surface is a transient surface with an added pointer
+// grab.
+//
+// An existing implicit grab will be changed to owner-events mode,
+// and the popup grab will continue after the implicit grab ends
+// (i.e. releasing the mouse button does not cause the popup to
+// be unmapped).
+//
+// The popup grab continues until the window is destroyed or a
+// mouse button is pressed in any other client's window. A click
+// in any of the client's surfaces is reported as normal, however,
+// clicks in other clients' surfaces will be discarded and trigger
+// the callback.
+//
+// The x and y arguments specify the location of the upper left
+// corner of the surface relative to the upper left corner of the
+// parent surface, in surface-local coordinates.
+func (S *ShellSurface) SetPopup(seat Seat, serial uint32, parent Surface, x int32, y int32, flags ShellSurfaceTransient) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(seat).Id())
+	M.WriteUint(serial)
+	M.WriteUint(wire.Unwrap(parent).Id())
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteUint(uint32(flags))
+	wire.Write(C, O, M, 6, nil)
+	if D {
+		wire.DebugRequest(O, "set_popup", seat, serial, parent, x, y, flags)
+	}
+}
+
+// # Make the surface a maximized surface
+//
+// Map the surface as a maximized surface.
+//
+// If an output parameter is given then the surface will be
+// maximized on that output. If the client does not specify the
+// output then the compositor will apply its policy - usually
+// choosing the output on which the surface has the biggest surface
+// area.
+//
+// The compositor will reply with a configure event telling
+// the expected new surface size. The operation is completed
+// on the next buffer attach to this surface.
+//
+// A maximized surface typically fills the entire output it is
+// bound to, except for desktop elements such as panels. This is
+// the main difference between a maximized shell surface and a
+// fullscreen shell surface.
+//
+// The details depend on the compositor implementation.
+func (S *ShellSurface) SetMaximized(output Output) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(output).Id())
+	wire.Write(C, O, M, 7, nil)
+	if D {
+		wire.DebugRequest(O, "set_maximized", output)
+	}
+}
+
+// # Set surface title
+//
+// Set a short title for the surface.
+//
+// This string may be used to identify the surface in a task bar,
+// window list, or other user interface elements provided by the
+// compositor.
+//
+// The string must be encoded in UTF-8.
+func (S *ShellSurface) SetTitle(title *string) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteString(title)
+	wire.Write(C, O, M, 8, nil)
+	if D {
+		wire.DebugRequest(O, "set_title", title)
+	}
+}
+
+// # Set surface class
+//
+// Set a class for the surface.
+//
+// The surface class identifies the general class of applications
+// to which the surface belongs. A common convention is to use the
+// file name (or the full path if it is a non-standard location) of
+// the application's .desktop file as the class.
+func (S *ShellSurface) SetClass(class *string) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteString(class)
+	wire.Write(C, O, M, 9, nil)
+	if D {
+		wire.DebugRequest(O, "set_class", class)
+	}
+}
+
+// # Edge values for resizing
+//
+// These values are used to indicate which edge of a surface
+// is being dragged in a resize operation. The server may
+// use this information to adapt its behavior, e.g. choose
+// an appropriate cursor image.
+type ShellSurfaceResize uint32
+
+const (
+	ShellSurfaceResizeNone        ShellSurfaceResize = 0
+	ShellSurfaceResizeTop         ShellSurfaceResize = 1
+	ShellSurfaceResizeBottom      ShellSurfaceResize = 2
+	ShellSurfaceResizeLeft        ShellSurfaceResize = 4
+	ShellSurfaceResizeTopLeft     ShellSurfaceResize = 5
+	ShellSurfaceResizeBottomLeft  ShellSurfaceResize = 6
+	ShellSurfaceResizeRight       ShellSurfaceResize = 8
+	ShellSurfaceResizeTopRight    ShellSurfaceResize = 9
+	ShellSurfaceResizeBottomRight ShellSurfaceResize = 10
+)
+
+func (v ShellSurfaceResize) String() string {
+	return wire.FmtEnumUint("ShellSurfaceResize", uint32(v))
+}
+
+// # Details of transient behaviour
+//
+// These flags specify details of the expected behaviour
+// of transient surfaces. Used in the set_transient request.
+type ShellSurfaceTransient uint32
+
+const (
+	ShellSurfaceTransientInactive ShellSurfaceTransient = 0x1
+)
+
+func (v ShellSurfaceTransient) String() string {
+	return wire.FmtEnumUint("ShellSurfaceTransient", uint32(v))
+}
+
+// # Different method to set the surface fullscreen
+//
+// Hints to indicate to the compositor how to deal with a conflict
+// between the dimensions of the surface and the dimensions of the
+// output. The compositor is free to ignore this parameter.
+type ShellSurfaceFullscreenMethod int32
+
+const (
+	ShellSurfaceFullscreenMethodDefault ShellSurfaceFullscreenMethod = 0
+	ShellSurfaceFullscreenMethodScale   ShellSurfaceFullscreenMethod = 1
+	ShellSurfaceFullscreenMethodDriver  ShellSurfaceFullscreenMethod = 2
+	ShellSurfaceFullscreenMethodFill    ShellSurfaceFullscreenMethod = 3
+)
+
+const strShellSurfaceFullscreenMethod = "defaultscaledriverfill"
+
+var idxShellSurfaceFullscreenMethod = [...]uint32{0, 7, 12, 18, 22}
+
+func (v ShellSurfaceFullscreenMethod) String() string {
+	return wire.FmtEnumIntArr("ShellSurfaceFullscreenMethod", strShellSurfaceFullscreenMethod, idxShellSurfaceFullscreenMethod[:], int32(v))
+}
+
+// # An onscreen surface
+//
+// A surface is a rectangular area that may be displayed on zero
+// or more outputs, and shown any number of times at the compositor's
+// discretion. They can present [Buffers], receive user input, and
+// define a local coordinate system.
+//
+// The size of a surface (and relative positions on it) is described
+// in surface-local coordinates, which may differ from the buffer
+// coordinates of the pixel content, in case a buffer_transform
+// or a buffer_scale is used.
+//
+// A surface without a "role" is fairly useless: a compositor does
+// not know where, when or how to present it. The role is the
+// purpose of a [Surface]. Examples of roles are a cursor for a
+// pointer (as set by [Pointer.SetCursor]), a drag icon
+// ([DataDevice.StartDrag]), a sub-surface
+// ([Subcompositor.GetSubsurface]), and a window as defined by a
+// shell protocol (e.g. [Shell.GetShellSurface]).
+//
+// A surface can have only one role at a time. Initially a
+// [Surface] does not have a role. Once a [Surface] is given a
+// role, it is set permanently for the whole lifetime of the
+// [Surface] object. Giving the current role again is allowed,
+// unless explicitly forbidden by the relevant interface
+// specification.
+//
+// Surface roles are given by requests in other interfaces such as
+// [Pointer.SetCursor]. The request should explicitly mention
+// that this request gives a role to a [Surface]. Often, this
+// request also creates a new protocol object that represents the
+// role and adds additional functionality to [Surface]. When a
+// client wants to destroy a [Surface], they must destroy this role
+// object before the [Surface], otherwise a defunct_role_object error is
+// sent.
+//
+// Destroying the role object does not remove the role from the
+// [Surface], but it may stop the [Surface] from "playing the role".
+// For instance, if a [Subsurface] object is destroyed, the [Surface]
+// it was created for will be unmapped and forget its position and
+// z-order. It is allowed to create a [Subsurface] for the same
+// [Surface] again, but it is not allowed to use the [Surface] as
+// a cursor (cursor is a different role than sub-surface, and role
+// switching is not allowed).
+type Surface wire.Wrapper[surface]
+
+type surface struct{}
+
+func (surface) Interface() *wire.Interface {
+	return &surfaceIface
+}
+
+var surfaceIface = wire.Interface{
+	Name:       "wl_surface",
+	Dispatcher: &SurfaceListener{},
+	ErrorStr:   func(v uint32) string { return SurfaceError(v).String() },
+	NumFd:      []int{0, 0, 0, 0},
+}
+
+// SetListener sets the listener for events received by the [Surface].
+func (S *Surface) SetListener(l *SurfaceListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(surfaceIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type SurfaceListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Surface enters an output
+	//
+	// This is emitted whenever a surface's creation, movement, or resizing
+	// results in some part of it being within the scanout region of an
+	// output.
+	//
+	// Note that a surface may be overlapping with zero or more outputs.
+	Enter func(self Surface, output Output) error
+
+	// # Surface leaves an output
+	//
+	// This is emitted whenever a surface's creation, movement, or resizing
+	// results in it no longer having any part of it within the scanout region
+	// of an output.
+	//
+	// Clients should not use the number of outputs the surface is on for frame
+	// throttling purposes. The surface might be hidden even if no leave event
+	// has been sent, and the compositor might expect new surface content
+	// updates even if no enter event has been sent. The frame event should be
+	// used instead.
+	Leave func(self Surface, output Output) error
+
+	// # Preferred buffer scale for the surface
+	//
+	// This event indicates the preferred buffer scale for this surface. It is
+	// sent whenever the compositor's preference changes.
+	//
+	// Before receiving this event the preferred buffer scale for this surface
+	// is 1.
+	//
+	// It is intended that scaling aware clients use this event to scale their
+	// content and use [Surface.SetBufferScale] to indicate the scale they
+	// have rendered with. This allows clients to supply a higher detail
+	// buffer.
+	//
+	// The compositor shall emit a scale value greater than 0.
+	PreferredBufferScale func(self Surface, factor int32) error
+
+	// # Preferred buffer transform for the surface
+	//
+	// This event indicates the preferred buffer transform for this surface.
+	// It is sent whenever the compositor's preference changes.
+	//
+	// Before receiving this event the preferred buffer transform for this
+	// surface is normal.
+	//
+	// Applying this transformation to the surface buffer contents and using
+	// [Surface.SetBufferTransform] might allow the compositor to use the
+	// surface buffer more efficiently.
+	PreferredBufferTransform func(self Surface, transform OutputTransform) error
+}
+
+func (S *SurfaceListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Enter
+		if D {
+			wire.DebugEvent(O, F == nil, "enter", N[0])
+		}
+		if F != nil {
+			return F(wire.Wrap[Surface](O), wire.Wrap[Output](N[0]))
+		}
+	case 1:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Leave
+		if D {
+			wire.DebugEvent(O, F == nil, "leave", N[0])
+		}
+		if F != nil {
+			return F(wire.Wrap[Surface](O), wire.Wrap[Output](N[0]))
+		}
+	case 2:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		factor := M.ReadInt()
+		F := S.PreferredBufferScale
+		if D {
+			wire.DebugEvent(O, F == nil, "preferred_buffer_scale", factor)
+		}
+		if F != nil {
+			return F(wire.Wrap[Surface](O), factor)
+		}
+	case 3:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		transform := OutputTransform(M.ReadUint())
+		F := S.PreferredBufferTransform
+		if D {
+			wire.DebugEvent(O, F == nil, "preferred_buffer_transform", transform)
+		}
+		if F != nil {
+			return F(wire.Wrap[Surface](O), transform)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Delete surface
+//
+// Deletes the surface and invalidates its object ID.
+func (S *Surface) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Set the surface contents
+//
+// Set a buffer as the content of this surface.
+//
+// The new size of the surface is calculated based on the buffer
+// size transformed by the inverse buffer_transform and the
+// inverse buffer_scale. This means that at commit time the supplied
+// buffer size must be an integer multiple of the buffer_scale. If
+// that's not the case, an invalid_size error is sent.
+//
+// The x and y arguments specify the location of the new pending
+// buffer's upper left corner, relative to the current buffer's upper
+// left corner, in surface-local coordinates. In other words, the
+// x and y, combined with the new surface size define in which
+// directions the surface's size changes. Setting anything other than 0
+// as x and y arguments is discouraged, and should instead be replaced
+// with using the separate [Surface.Offset] request.
+//
+// When the bound [Surface] version is 5 or higher, passing any
+// non-zero x or y is a protocol violation, and will result in an
+// 'invalid_offset' error being raised. The x and y arguments are ignored
+// and do not change the pending state. To achieve equivalent semantics,
+// use [Surface.Offset].
+//
+// Surface contents are double-buffered state, see [Surface.Commit].
+//
+// The initial surface contents are void; there is no content.
+// [Surface.Attach] assigns the given [Buffer] as the pending
+// [Buffer]. wl_surface.commit makes the pending [Buffer] the new
+// surface contents, and the size of the surface becomes the size
+// calculated from the [Buffer], as described above. After commit,
+// there is no pending buffer until the next attach.
+//
+// Committing a pending [Buffer] allows the compositor to read the
+// pixels in the [Buffer]. The compositor may access the pixels at
+// any time after the [Surface.Commit] request. When the compositor
+// will not access the pixels anymore, it will send the
+// [BufferListener.Release] event. Only after receiving [BufferListener.Release],
+// the client may reuse the [Buffer]. A [Buffer] that has been
+// attached and then replaced by another attach instead of committed
+// will not receive a release event, and is not used by the
+// compositor.
+//
+// If a pending [Buffer] has been committed to more than one [Surface],
+// the delivery of [BufferListener.Release] events becomes undefined. A well
+// behaved client should not rely on [BufferListener.Release] events in this
+// case. Instead, clients hitting this case should use
+// [Surface.GetRelease] or use a protocol extension providing per-commit
+// release notifications (if none of these options are available, a
+// fallback can be implemented by creating multiple [Buffer] objects from
+// the same backing storage).
+//
+// Destroying the [Buffer] after [BufferListener.Release] does not change
+// the surface contents. Destroying the [Buffer] before [BufferListener.Release]
+// is allowed as long as the underlying buffer storage isn't re-used (this
+// can happen e.g. on client process termination). However, if the client
+// destroys the [Buffer] before receiving the [BufferListener.Release] event and
+// mutates the underlying buffer storage, the surface contents become
+// undefined immediately.
+//
+// If [Surface.Attach] is sent with a NULL [Buffer], the
+// following [Surface.Commit] will remove the surface content.
+//
+// If a pending [Buffer] has been destroyed, the result is not specified.
+// Many compositors are known to remove the surface content on the following
+// [Surface.Commit], but this behaviour is not universal. Clients seeking to
+// maximise compatibility should not destroy pending buffers and should
+// ensure that they explicitly remove content from surfaces, even after
+// destroying buffers.
+func (S *Surface) Attach(buffer Buffer, x int32, y int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(buffer).Id())
+	M.WriteInt(x)
+	M.WriteInt(y)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "attach", buffer, x, y)
+	}
+}
+
+// # Mark part of the surface damaged
+//
+// This request is used to describe the regions where the pending
+// buffer is different from the current surface contents, and where
+// the surface therefore needs to be repainted. The compositor
+// ignores the parts of the damage that fall outside of the surface.
+//
+// Damage is double-buffered state, see [Surface.Commit].
+//
+// The damage rectangle is specified in surface-local coordinates,
+// where x and y specify the upper left corner of the damage rectangle.
+//
+// The initial value for pending damage is empty: no damage.
+// [Surface.Damage] adds pending damage: the new pending damage
+// is the union of old pending damage and the given rectangle.
+//
+// [Surface.Commit] assigns pending damage as the current damage,
+// and clears pending damage. The server will clear the current
+// damage as it repaints the surface.
+//
+// Note! New clients should not use this request. Instead damage can be
+// posted with [Surface.DamageBuffer] which uses buffer coordinates
+// instead of surface coordinates.
+func (S *Surface) Damage(x int32, y int32, width int32, height int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteInt(width)
+	M.WriteInt(height)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "damage", x, y, width, height)
+	}
+}
+
+// # Request a frame throttling hint
+//
+// Request a notification when it is a good time to start drawing a new
+// frame, by creating a frame callback. This is useful for throttling
+// redrawing operations, and driving animations.
+//
+// When a client is animating on a [Surface], it can use the 'frame'
+// request to get notified when it is a good time to draw and commit the
+// next frame of animation. If the client commits an update earlier than
+// that, it is likely that some updates will not make it to the display,
+// and the client is wasting resources by drawing too often.
+//
+// The frame request will take effect on the next [Surface.Commit].
+// The notification will only be posted for one frame unless
+// requested again. For a [Surface], the notifications are posted in
+// the order the frame requests were committed.
+//
+// The server must send the notifications so that a client
+// will not send excessive updates, while still allowing
+// the highest possible update rate for clients that wait for the reply
+// before drawing again. The server should give some time for the client
+// to draw and commit after sending the frame callback events to let it
+// hit the next output refresh.
+//
+// A server should avoid signaling the frame callbacks if the
+// surface is not visible in any way, e.g. the surface is off-screen,
+// or completely obscured by other opaque surfaces.
+//
+// The object returned by this request will be destroyed by the
+// compositor after the callback is fired and as such the client must not
+// attempt to use it after that point.
+//
+// The callback_data passed in the callback is the current time, in
+// milliseconds, with an undefined base.
+func (S *Surface) Frame() Callback {
+	O, C, M, D := wire.Prologue(*S)
+	var R Callback
+	R = wire.NewIdChild[Callback](C, M, O)
+	wire.Write(C, O, M, 3, nil)
+	if D {
+		wire.DebugRequest(O, "frame", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Set opaque region
+//
+// This request sets the region of the surface that contains
+// opaque content.
+//
+// The opaque region is an optimization hint for the compositor
+// that lets it optimize the redrawing of content behind opaque
+// regions.  Setting an opaque region is not required for correct
+// behaviour, but marking transparent content as opaque will result
+// in repaint artifacts.
+//
+// The opaque region is specified in surface-local coordinates.
+//
+// The compositor ignores the parts of the opaque region that fall
+// outside of the surface.
+//
+// Opaque region is double-buffered state, see [Surface.Commit].
+//
+// [Surface.SetOpaqueRegion] changes the pending opaque region.
+// [Surface.Commit] copies the pending region to the current region.
+// Otherwise, the pending and current regions are never changed.
+//
+// The initial value for an opaque region is empty. Setting the pending
+// opaque region has copy semantics, and the [Region] object can be
+// destroyed immediately. A NULL [Region] causes the pending opaque
+// region to be set to empty.
+func (S *Surface) SetOpaqueRegion(region Region) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(region).Id())
+	wire.Write(C, O, M, 4, nil)
+	if D {
+		wire.DebugRequest(O, "set_opaque_region", region)
+	}
+}
+
+// # Set input region
+//
+// This request sets the region of the surface that can receive
+// pointer and touch events.
+//
+// Input events happening outside of this region will try the next
+// surface in the server surface stack. The compositor ignores the
+// parts of the input region that fall outside of the surface.
+//
+// The input region is specified in surface-local coordinates.
+//
+// Input region is double-buffered state, see [Surface.Commit].
+//
+// [Surface.SetInputRegion] changes the pending input region.
+// [Surface.Commit] copies the pending region to the current region.
+// Otherwise the pending and current regions are never changed,
+// except cursor and icon surfaces are special cases, see
+// [Pointer.SetCursor] and [DataDevice.StartDrag].
+//
+// The initial value for an input region is infinite. That means the
+// whole surface will accept input. Setting the pending input region
+// has copy semantics, and the [Region] object can be destroyed
+// immediately. A NULL [Region] causes the input region to be set
+// to infinite.
+func (S *Surface) SetInputRegion(region Region) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(region).Id())
+	wire.Write(C, O, M, 5, nil)
+	if D {
+		wire.DebugRequest(O, "set_input_region", region)
+	}
+}
+
+// # Commit pending surface state
+//
+// Surface state (input, opaque, and damage regions, attached buffers,
+// etc.) is double-buffered. Protocol requests modify the pending state,
+// as opposed to the active state in use by the compositor.
+//
+// All requests that need a commit to become effective are documented
+// to affect double-buffered state.
+//
+// Other interfaces may add further double-buffered surface state.
+//
+// A commit request atomically creates a Content Update (CU) from the
+// pending state, even if the pending state has not been touched. The
+// content update is placed at the end of a per-surface queue until it
+// becomes active. After commit, the new pending state is as documented for
+// each related request.
+//
+// A CU is either a Desync Content Update (DCU) or a Sync Content Update
+// (SCU). If the surface is effectively synchronized at the commit request,
+// it is a SCU, otherwise a DCU.
+//
+// When a surface transitions from effectively synchronized to effectively
+// desynchronized, all SCUs in its queue which are not reachable by any
+// DCU become DCUs and dependency edges from outside the queue to these CUs
+// are removed.
+//
+// See [Subsurface] for the definition of 'effectively synchronized' and
+// 'effectively desynchronized'.
+//
+// When a CU is placed in the queue, the CU has a dependency on the CU in
+// front of it and to the SCU at end of the queue of every direct child
+// surface if that SCU exists and does not have another dependent. This can
+// form a directed acyclic graph of CUs with dependencies as edges.
+//
+// In addition to surface state, the CU can have constraints that must be
+// satisfied before it can be applied. Other interfaces may add CU
+// constraints.
+//
+// All DCUs which do not have a SCU in front of themselves in their queue,
+// are candidates. If the graph that's reachable by a candidate does not
+// have any unsatisfied constraints, the entire graph must be applied
+// atomically.
+//
+// When a CU is applied, the [Buffer] is applied before all other state.
+// This means that all coordinates in double-buffered state are relative to
+// the newly attached [Buffers], except for [Surface.Attach] itself. If
+// there is no newly attached [Buffer], the coordinates are relative to
+// the previous content update.
+func (S *Surface) Commit() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 6, nil)
+	if D {
+		wire.DebugRequest(O, "commit")
+	}
+}
+
+// # Sets the buffer transformation
+//
+// This request sets the transformation that the client has already applied
+// to the content of the buffer. The accepted values for the transform
+// parameter are the values for [OutputTransform].
+//
+// The compositor applies the inverse of this transformation whenever it
+// uses the buffer contents.
+//
+// Buffer transform is double-buffered state, see [Surface.Commit].
+//
+// A newly created surface has its buffer transformation set to normal.
+//
+// [Surface.SetBufferTransform] changes the pending buffer
+// transformation. [Surface.Commit] copies the pending buffer
+// transformation to the current one. Otherwise, the pending and current
+// values are never changed.
+//
+// The purpose of this request is to allow clients to render content
+// according to the output transform, thus permitting the compositor to
+// use certain optimizations even if the display is rotated. Using
+// hardware overlays and scanning out a client buffer for fullscreen
+// surfaces are examples of such optimizations. Those optimizations are
+// highly dependent on the compositor implementation, so the use of this
+// request should be considered on a case-by-case basis.
+//
+// Note that if the transform value includes 90 or 270 degree rotation,
+// the width of the buffer will become the surface height and the height
+// of the buffer will become the surface width.
+//
+// If transform is not one of the values from the
+// [OutputTransform] enum the invalid_transform protocol error
+// is raised.
+func (S *Surface) SetBufferTransform(transform OutputTransform) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(int32(transform))
+	wire.Write(C, O, M, 7, nil)
+	if D {
+		wire.DebugRequest(O, "set_buffer_transform", transform)
+	}
+}
+
+// # Sets the buffer scaling factor
+//
+// This request sets an optional scaling factor on how the compositor
+// interprets the contents of the buffer attached to the window.
+//
+// Buffer scale is double-buffered state, see [Surface.Commit].
+//
+// A newly created surface has its buffer scale set to 1.
+//
+// [Surface.SetBufferScale] changes the pending buffer scale.
+// [Surface.Commit] copies the pending buffer scale to the current one.
+// Otherwise, the pending and current values are never changed.
+//
+// The purpose of this request is to allow clients to supply higher
+// resolution buffer data for use on high resolution outputs. It is
+// intended that you pick the same buffer scale as the scale of the
+// output that the surface is displayed on. This means the compositor
+// can avoid scaling when rendering the surface on that output.
+//
+// Note that if the scale is larger than 1, then you have to attach
+// a buffer that is larger (by a factor of scale in each dimension)
+// than the desired surface size.
+//
+// If scale is not greater than 0 the invalid_scale protocol error is
+// raised.
+func (S *Surface) SetBufferScale(scale int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(scale)
+	wire.Write(C, O, M, 8, nil)
+	if D {
+		wire.DebugRequest(O, "set_buffer_scale", scale)
+	}
+}
+
+// # Mark part of the surface damaged using buffer coordinates
+//
+// This request is used to describe the regions where the pending
+// buffer is different from the current surface contents, and where
+// the surface therefore needs to be repainted. The compositor
+// ignores the parts of the damage that fall outside of the surface.
+//
+// Damage is double-buffered state, see [Surface.Commit].
+//
+// The damage rectangle is specified in buffer coordinates,
+// where x and y specify the upper left corner of the damage rectangle.
+//
+// The initial value for pending damage is empty: no damage.
+// [Surface.DamageBuffer] adds pending damage: the new pending
+// damage is the union of old pending damage and the given rectangle.
+//
+// [Surface.Commit] assigns pending damage as the current damage,
+// and clears pending damage. The server will clear the current
+// damage as it repaints the surface.
+//
+// This request differs from [Surface.Damage] in only one way - it
+// takes damage in buffer coordinates instead of surface-local
+// coordinates. While this generally is more intuitive than surface
+// coordinates, it is especially desirable when using wp_viewport
+// or when a drawing library (like EGL) is unaware of buffer scale
+// and buffer transform.
+//
+// Note: Because buffer transformation changes and damage requests may
+// be interleaved in the protocol stream, it is impossible to determine
+// the actual mapping between surface and buffer damage until
+// [Surface.Commit] time. Therefore, compositors wishing to take both
+// kinds of damage into account will have to accumulate damage from the
+// two requests separately and only transform from one to the other
+// after receiving the [Surface.Commit].
+func (S *Surface) DamageBuffer(x int32, y int32, width int32, height int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteInt(width)
+	M.WriteInt(height)
+	wire.Write(C, O, M, 9, nil)
+	if D {
+		wire.DebugRequest(O, "damage_buffer", x, y, width, height)
+	}
+}
+
+// # Set the surface contents offset
+//
+// The x and y arguments specify the location of the new pending
+// buffer's upper left corner, relative to the current buffer's upper
+// left corner, in surface-local coordinates. In other words, the
+// x and y, combined with the new surface size define in which
+// directions the surface's size changes.
+//
+// The exact semantics of [Surface.Offset] are role-specific. Refer to
+// the documentation of specific roles for more information.
+//
+// Surface location offset is double-buffered state, see
+// [Surface.Commit].
+//
+// This request is semantically equivalent to and the replaces the x and y
+// arguments in the [Surface.Attach] request in [Surface] versions prior
+// to 5. See [Surface.Attach] for details.
+func (S *Surface) Offset(x int32, y int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	wire.Write(C, O, M, 10, nil)
+	if D {
+		wire.DebugRequest(O, "offset", x, y)
+	}
+}
+
+// # Get a release callback
+//
+// Create a callback for the release of the buffer attached by the client
+// with [Surface.Attach].
+//
+// The compositor will release the buffer when it has finished its usage of
+// the underlying storage for the relevant commit. Once the client receives
+// this event, and assuming the associated buffer is not pending release
+// from other [Surface.Commit] requests, the client can safely re-use the
+// buffer.
+//
+// Release callbacks are double-buffered state, and will be associated
+// with the pending buffer at [Surface.Commit] time.
+//
+// The callback_data passed in the [CallbackListener.Done] event is unused and
+// is always zero.
+//
+// Sending this request without attaching a non-null buffer in the same
+// content update is a protocol error. The compositor will send the
+// no_buffer error in this case.
+func (S *Surface) GetRelease() Callback {
+	O, C, M, D := wire.Prologue(*S)
+	var R Callback
+	R = wire.NewIdChild[Callback](C, M, O)
+	wire.Write(C, O, M, 11, nil)
+	if D {
+		wire.DebugRequest(O, "get_release", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Surface error values
+//
+// These errors can be emitted in response to [Surface] requests.
+type SurfaceError int32
+
+const (
+	SurfaceErrorInvalidScale      SurfaceError = 0
+	SurfaceErrorInvalidTransform  SurfaceError = 1
+	SurfaceErrorInvalidSize       SurfaceError = 2
+	SurfaceErrorInvalidOffset     SurfaceError = 3
+	SurfaceErrorDefunctRoleObject SurfaceError = 4
+	SurfaceErrorNoBuffer          SurfaceError = 5
+)
+
+const strSurfaceError = "invalid_scaleinvalid_transforminvalid_sizeinvalid_offsetdefunct_role_objectno_buffer"
+
+var idxSurfaceError = [...]uint32{0, 13, 30, 42, 56, 75, 84}
+
+func (v SurfaceError) String() string {
+	return wire.FmtEnumIntArr("SurfaceError", strSurfaceError, idxSurfaceError[:], int32(v))
+}
+
+// # Group of input devices
+//
+// A seat is a group of keyboards, pointer and touch devices. This
+// object is published as a global during start up, or when such a
+// device is hot plugged.  A seat typically has a pointer and
+// maintains a keyboard focus and a pointer focus.
+type Seat wire.Wrapper[seat]
+
+type seat struct{}
+
+func (seat) Interface() *wire.Interface {
+	return &seatIface
+}
+
+var seatIface = wire.Interface{
+	Name:       "wl_seat",
+	Dispatcher: &SeatListener{},
+	ErrorStr:   func(v uint32) string { return SeatError(v).String() },
+	NumFd:      []int{0, 0},
+}
+
+func (S *Seat) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Seat].
+func (S *Seat) SetListener(l *SeatListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(seatIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type SeatListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Seat capabilities changed
+	//
+	// This is sent on binding to the seat global or whenever a seat gains
+	// or loses the pointer, keyboard or touch capabilities.
+	// The argument is a capability enum containing the complete set of
+	// capabilities this seat has.
+	//
+	// When the pointer capability is added, a client may create a
+	// [Pointer] object using the [Seat.GetPointer] request. This object
+	// will receive pointer events until the capability is removed in the
+	// future.
+	//
+	// When the pointer capability is removed, a client should destroy the
+	// [Pointer] objects associated with the seat where the capability was
+	// removed, using the [Pointer.Release] request. No further pointer
+	// events will be received on these objects.
+	//
+	// In some compositors, if a seat regains the pointer capability and a
+	// client has a previously obtained [Pointer] object of version 4 or
+	// less, that object may start sending pointer events again. This
+	// behavior is considered a misinterpretation of the intended behavior
+	// and must not be relied upon by the client. [Pointer] objects of
+	// version 5 or later must not send events if created before the most
+	// recent event notifying the client of an added pointer capability.
+	//
+	// The above behavior also applies to [Keyboard] and [Touch] with the
+	// keyboard and touch capabilities, respectively.
+	Capabilities func(self Seat, capabilities SeatCapability) error
+
+	// # Unique identifier for this seat
+	//
+	// In a multi-seat configuration the seat name can be used by clients to
+	// help identify which physical devices the seat represents.
+	//
+	// The seat name is a UTF-8 string with no convention defined for its
+	// contents. Each name is unique among all [Seat] globals. The name is
+	// only guaranteed to be unique for the current compositor instance.
+	//
+	// The same seat names are used for all clients. Thus, the name can be
+	// shared across processes to refer to a specific [Seat] global.
+	//
+	// The name event is sent after binding to the seat global, and should be sent
+	// before announcing capabilities. This event is only sent once per seat object,
+	// and the name does not change over the lifetime of the [Seat] global.
+	//
+	// Compositors may re-use the same seat name if the [Seat] global is
+	// destroyed and re-created later.
+	Name func(self Seat, name *string) error
+}
+
+func (S *SeatListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		capabilities := SeatCapability(M.ReadUint())
+		F := S.Capabilities
+		if D {
+			wire.DebugEvent(O, F == nil, "capabilities", capabilities)
+		}
+		if F != nil {
+			return F(wire.Wrap[Seat](O), capabilities)
+		}
+	case 1:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		name, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		F := S.Name
+		if D {
+			wire.DebugEvent(O, F == nil, "name", name)
+		}
+		if F != nil {
+			return F(wire.Wrap[Seat](O), name)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Return pointer object
+//
+// The ID provided will be initialized to the [Pointer] interface
+// for this seat.
+//
+// This request only takes effect if the seat has the pointer
+// capability, or has had the pointer capability in the past.
+// It is a protocol violation to issue this request on a seat that has
+// never had the pointer capability. The missing_capability error will
+// be sent in this case.
+func (S *Seat) GetPointer() Pointer {
+	O, C, M, D := wire.Prologue(*S)
+	var R Pointer
+	R = wire.NewIdChild[Pointer](C, M, O)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "get_pointer", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Return keyboard object
+//
+// The ID provided will be initialized to the [Keyboard] interface
+// for this seat.
+//
+// This request only takes effect if the seat has the keyboard
+// capability, or has had the keyboard capability in the past.
+// It is a protocol violation to issue this request on a seat that has
+// never had the keyboard capability. The missing_capability error will
+// be sent in this case.
+func (S *Seat) GetKeyboard() Keyboard {
+	O, C, M, D := wire.Prologue(*S)
+	var R Keyboard
+	R = wire.NewIdChild[Keyboard](C, M, O)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "get_keyboard", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Return touch object
+//
+// The ID provided will be initialized to the [Touch] interface
+// for this seat.
+//
+// This request only takes effect if the seat has the touch
+// capability, or has had the touch capability in the past.
+// It is a protocol violation to issue this request on a seat that has
+// never had the touch capability. The missing_capability error will
+// be sent in this case.
+func (S *Seat) GetTouch() Touch {
+	O, C, M, D := wire.Prologue(*S)
+	var R Touch
+	R = wire.NewIdChild[Touch](C, M, O)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "get_touch", (*wire.NewId)(wire.Unwrap(R)))
+	}
+	return R
+}
+
+// # Release the seat object
+//
+// Using this request a client can tell the server that it is not going to
+// use the seat object anymore.
+func (S *Seat) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 3, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Seat capability bitmask
+//
+// This is a bitmask of capabilities this seat has; if a member is
+// set, then it is present on the seat.
+type SeatCapability uint32
+
+const (
+	SeatCapabilityPointer  SeatCapability = 1
+	SeatCapabilityKeyboard SeatCapability = 2
+	SeatCapabilityTouch    SeatCapability = 4
+)
+
+func (v SeatCapability) String() string {
+	return wire.FmtEnumUint("SeatCapability", uint32(v))
+}
+
+// # Seat error values
+//
+// These errors can be emitted in response to [Seat] requests.
+type SeatError int32
+
+const (
+	SeatErrorMissingCapability SeatError = 0
+)
+
+const strSeatError = "missing_capability"
+
+var idxSeatError = [...]uint32{0, 18}
+
+func (v SeatError) String() string {
+	return wire.FmtEnumIntArr("SeatError", strSeatError, idxSeatError[:], int32(v))
+}
+
+// # Pointer input device
+//
+// The [Pointer] interface represents one or more input devices,
+// such as mice, which control the pointer location and pointer_focus
+// of a seat.
+//
+// The [Pointer] interface generates motion, enter and leave
+// events for the surfaces that the pointer is located over,
+// and button and axis events for button presses, button releases
+// and scrolling.
+type Pointer wire.Wrapper[pointer]
+
+type pointer struct{}
+
+func (pointer) Interface() *wire.Interface {
+	return &pointerIface
+}
+
+var pointerIface = wire.Interface{
+	Name:       "wl_pointer",
+	Dispatcher: &PointerListener{},
+	ErrorStr:   func(v uint32) string { return PointerError(v).String() },
+	NumFd:      []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+}
+
+func (S *Pointer) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Pointer].
+func (S *Pointer) SetListener(l *PointerListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(pointerIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type PointerListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Enter event
+	//
+	// Notification that this seat's pointer is focused on a certain
+	// surface.
+	//
+	// When a seat's focus enters a surface, the pointer image
+	// is undefined and a client should respond to this event by setting
+	// an appropriate pointer image with the set_cursor request.
+	Enter func(self Pointer, serial uint32, surface Surface, surfaceX float64, surfaceY float64) error
+
+	// # Leave event
+	//
+	// Notification that this seat's pointer is no longer focused on
+	// a certain surface.
+	//
+	// The leave notification is sent before the enter notification
+	// for the new focus.
+	Leave func(self Pointer, serial uint32, surface Surface) error
+
+	// # Pointer motion event
+	//
+	// Notification of pointer location change. The arguments
+	// surface_x and surface_y are the location relative to the
+	// focused surface.
+	Motion func(self Pointer, time uint32, surfaceX float64, surfaceY float64) error
+
+	// # Pointer button event
+	//
+	// Mouse button click and release notifications.
+	//
+	// The location of the click is given by the last motion, warp or
+	// enter event.
+	// The time argument is a timestamp with millisecond
+	// granularity, with an undefined base.
+	//
+	// The button is a button code as defined in the Linux kernel's
+	// linux/input-event-codes.h header file, e.g. BTN_LEFT.
+	//
+	// Any 16-bit button code value is reserved for future additions to the
+	// kernel's event code list. All other button codes above 0xFFFF are
+	// currently undefined but may be used in future versions of this
+	// protocol.
+	Button func(self Pointer, serial uint32, time uint32, button uint32, state PointerButtonState) error
+
+	// # Axis event
+	//
+	// Scroll and other axis notifications.
+	//
+	// For scroll events (vertical and horizontal scroll axes), the
+	// value parameter is the length of a vector along the specified
+	// axis in a coordinate space identical to those of motion events,
+	// representing a relative movement along the specified axis.
+	//
+	// For devices that support movements non-parallel to axes multiple
+	// axis events will be emitted.
+	//
+	// When applicable, for example for touch pads, the server can
+	// choose to emit scroll events where the motion vector is
+	// equivalent to a motion event vector.
+	//
+	// When applicable, a client can transform its content relative to the
+	// scroll distance.
+	Axis func(self Pointer, time uint32, axis PointerAxis, value float64) error
+
+	// # End of a pointer event sequence
+	//
+	// Indicates the end of a set of events that logically belong together.
+	// A client is expected to accumulate the data in all events within the
+	// frame before proceeding.
+	//
+	// All [Pointer] events before a [PointerListener.Frame] event belong
+	// logically together. For example, in a diagonal scroll motion the
+	// compositor will send an optional [PointerAxisSource] event, two
+	// [PointerAxis] events (horizontal and vertical) and finally a
+	// [PointerListener.Frame] event. The client may use this information to
+	// calculate a diagonal vector for scrolling.
+	//
+	// When multiple [PointerAxis] events occur within the same frame,
+	// the motion vector is the combined motion of all events.
+	// When a [PointerAxis] and a [PointerListener.AxisStop] event occur within
+	// the same frame, this indicates that axis movement in one axis has
+	// stopped but continues in the other axis.
+	// When multiple [PointerListener.AxisStop] events occur within the same
+	// frame, this indicates that these axes stopped in the same instance.
+	//
+	// A [PointerListener.Frame] event is sent for every logical event group,
+	// even if the group only contains a single [Pointer] event.
+	// Specifically, a client may get a sequence: motion, frame, button,
+	// frame, axis, frame, axis_stop, frame.
+	//
+	// The [PointerListener.Enter] and [PointerListener.Leave] events are logical events
+	// generated by the compositor and not the hardware. These events are
+	// also grouped by a [PointerListener.Frame]. When a pointer moves from one
+	// surface to another, a compositor should group the
+	// [PointerListener.Leave] event within the same [PointerListener.Frame].
+	// However, a client must not rely on [PointerListener.Leave] and
+	// [PointerListener.Enter] being in the same [PointerListener.Frame].
+	// Compositor-specific policies may require the [PointerListener.Leave] and
+	// [PointerListener.Enter] event being split across multiple [PointerListener.Frame]
+	// groups.
+	Frame func(self Pointer) error
+
+	// # Axis source event
+	//
+	// Source information for scroll and other axes.
+	//
+	// This event does not occur on its own. It is sent before a
+	// [PointerListener.Frame] event and carries the source information for
+	// all events within that frame.
+	//
+	// The source specifies how this event was generated. If the source is
+	// wl_pointer.axis_source.finger, a [PointerListener.AxisStop] event will be
+	// sent when the user lifts the finger off the device.
+	//
+	// If the source is wl_pointer.axis_source.wheel,
+	// wl_pointer.axis_source.wheel_tilt or
+	// wl_pointer.axis_source.continuous, a [PointerListener.AxisStop] event may
+	// or may not be sent. Whether a compositor sends an axis_stop event
+	// for these sources is hardware-specific and implementation-dependent;
+	// clients must not rely on receiving an axis_stop event for these
+	// scroll sources and should treat scroll sequences from these scroll
+	// sources as unterminated by default.
+	//
+	// This event is optional. If the source is unknown for a particular
+	// axis event sequence, no event is sent.
+	// Only one [PointerAxisSource] event is permitted per frame.
+	//
+	// The order of [PointerListener.AxisDiscrete] and [PointerAxisSource] is
+	// not guaranteed.
+	AxisSource func(self Pointer, axisSource PointerAxisSource) error
+
+	// # Axis stop event
+	//
+	// Stop notification for scroll and other axes.
+	//
+	// For some [PointerAxisSource] types, a [PointerListener.AxisStop] event
+	// is sent to notify a client that the axis sequence has terminated.
+	// This enables the client to implement kinetic scrolling.
+	// See the [PointerAxisSource] documentation for information on when
+	// this event may be generated.
+	//
+	// Any [PointerAxis] events with the same axis_source after this
+	// event should be considered as the start of a new axis motion.
+	//
+	// The timestamp is to be interpreted identical to the timestamp in the
+	// [PointerAxis] event. The timestamp value may be the same as a
+	// preceding [PointerAxis] event.
+	AxisStop func(self Pointer, time uint32, axis PointerAxis) error
+
+	// # Axis click event
+	//
+	// Discrete step information for scroll and other axes.
+	//
+	// This event carries the axis value of the [PointerAxis] event in
+	// discrete steps (e.g. mouse wheel clicks).
+	//
+	// This event is deprecated with [Pointer] version 8 - this event is not
+	// sent to clients supporting version 8 or later.
+	//
+	// This event does not occur on its own, it is coupled with a
+	// [PointerAxis] event that represents this axis value on a
+	// continuous scale. The protocol guarantees that each axis_discrete
+	// event is always followed by exactly one axis event with the same
+	// axis number within the same [PointerListener.Frame]. Note that the protocol
+	// allows for other events to occur between the axis_discrete and
+	// its coupled axis event, including other axis_discrete or axis
+	// events. A [PointerListener.Frame] must not contain more than one axis_discrete
+	// event per axis type.
+	//
+	// This event is optional; continuous scrolling devices
+	// like two-finger scrolling on touchpads do not have discrete
+	// steps and do not generate this event.
+	//
+	// The discrete value carries the directional information. e.g. a value
+	// of -2 is two steps towards the negative direction of this axis.
+	//
+	// The axis number is identical to the axis number in the associated
+	// axis event.
+	//
+	// The order of [PointerListener.AxisDiscrete] and [PointerAxisSource] is
+	// not guaranteed.
+	//
+	// Deprecated: Since version 8.
+	AxisDiscrete func(self Pointer, axis PointerAxis, discrete int32) error
+
+	// # Axis high-resolution scroll event
+	//
+	// Discrete high-resolution scroll information.
+	//
+	// This event carries high-resolution wheel scroll information,
+	// with each multiple of 120 representing one logical scroll step
+	// (a wheel detent). For example, an axis_value120 of 30 is one quarter of
+	// a logical scroll step in the positive direction, a value120 of
+	// -240 are two logical scroll steps in the negative direction within the
+	// same hardware event.
+	// Clients that rely on discrete scrolling should accumulate the
+	// value120 to multiples of 120 before processing the event.
+	//
+	// The value120 must not be zero.
+	//
+	// This event replaces the [PointerListener.AxisDiscrete] event in clients
+	// supporting [Pointer] version 8 or later.
+	//
+	// Where a [PointerAxisSource] event occurs in the same
+	// [PointerListener.Frame], the axis source applies to this event.
+	//
+	// The order of wl_pointer.axis_value120 and [PointerAxisSource] is
+	// not guaranteed.
+	AxisValue120 func(self Pointer, axis PointerAxis, value120 int32) error
+
+	// # Axis relative physical direction event
+	//
+	// Relative directional information of the entity causing the axis
+	// motion.
+	//
+	// For a [PointerAxis] event, the [PointerAxisRelativeDirection]
+	// event specifies the movement direction of the entity causing the
+	// [PointerAxis] event. For example:
+	// - if a user's fingers on a touchpad move down and this
+	//   causes a [PointerAxis] vertical_scroll down event, the physical
+	//   direction is 'identical'
+	// - if a user's fingers on a touchpad move down and this causes a
+	//   [PointerAxis] vertical_scroll up scroll up event ('natural
+	//   scrolling'), the physical direction is 'inverted'.
+	//
+	// A client may use this information to adjust scroll motion of
+	// components. Specifically, enabling natural scrolling causes the
+	// content to change direction compared to traditional scrolling.
+	// Some widgets like volume control sliders should usually match the
+	// physical direction regardless of whether natural scrolling is
+	// active. This event enables clients to match the scroll direction of
+	// a widget to the physical direction.
+	//
+	// This event does not occur on its own, it is coupled with a
+	// [PointerAxis] event that represents this axis value.
+	// The protocol guarantees that each axis_relative_direction event is
+	// always followed by exactly one axis event with the same
+	// axis number within the same [PointerListener.Frame]. Note that the protocol
+	// allows for other events to occur between the axis_relative_direction
+	// and its coupled axis event.
+	//
+	// The axis number is identical to the axis number in the associated
+	// axis event.
+	//
+	// The order of [PointerAxisRelativeDirection],
+	// [PointerListener.AxisDiscrete] and [PointerAxisSource] is not
+	// guaranteed.
+	AxisRelativeDirection func(self Pointer, axis PointerAxis, direction PointerAxisRelativeDirection) error
+
+	// # Pointer warp event
+	//
+	// Notification of pointer location change within a surface.
+	//
+	// This location change is not due to events on the input device,
+	// but because either the surface under the pointer was moved and
+	// thus the relative position of the pointer changed, or because
+	// the compositor changed the pointer position in response to an
+	// event like pointer confinement being exited.
+	//
+	// The arguments surface_x and surface_y are the location relative to
+	// the focused surface.
+	//
+	// This event must not occur in the same [PointerListener.Frame] as a
+	// [PointerListener.Enter] or [PointerListener.Motion] event.
+	Warp func(self Pointer, surfaceX float64, surfaceY float64) error
+}
+
+func (S *PointerListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(16); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		B = append(B, M.ReadUint())
+		surfaceX := M.ReadFixed()
+		surfaceY := M.ReadFixed()
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Enter
+		if D {
+			wire.DebugEvent(O, F == nil, "enter", serial, N[0], surfaceX, surfaceY)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), serial, wire.Wrap[Surface](N[0]), surfaceX, surfaceY)
+		}
+	case 1:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Leave
+		if D {
+			wire.DebugEvent(O, F == nil, "leave", serial, N[0])
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), serial, wire.Wrap[Surface](N[0]))
+		}
+	case 2:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		time := M.ReadUint()
+		surfaceX := M.ReadFixed()
+		surfaceY := M.ReadFixed()
+		F := S.Motion
+		if D {
+			wire.DebugEvent(O, F == nil, "motion", time, surfaceX, surfaceY)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), time, surfaceX, surfaceY)
+		}
+	case 3:
+		if err := M.BoundsCheck(16); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		time := M.ReadUint()
+		button := M.ReadUint()
+		state := PointerButtonState(M.ReadUint())
+		F := S.Button
+		if D {
+			wire.DebugEvent(O, F == nil, "button", serial, time, button, state)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), serial, time, button, state)
+		}
+	case 4:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		time := M.ReadUint()
+		axis := PointerAxis(M.ReadUint())
+		value := M.ReadFixed()
+		F := S.Axis
+		if D {
+			wire.DebugEvent(O, F == nil, "axis", time, axis, value)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), time, axis, value)
+		}
+	case 5:
+		F := S.Frame
+		if D {
+			wire.DebugEvent(O, F == nil, "frame")
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O))
+		}
+	case 6:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		axisSource := PointerAxisSource(M.ReadUint())
+		F := S.AxisSource
+		if D {
+			wire.DebugEvent(O, F == nil, "axis_source", axisSource)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), axisSource)
+		}
+	case 7:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		time := M.ReadUint()
+		axis := PointerAxis(M.ReadUint())
+		F := S.AxisStop
+		if D {
+			wire.DebugEvent(O, F == nil, "axis_stop", time, axis)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), time, axis)
+		}
+	case 8:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		axis := PointerAxis(M.ReadUint())
+		discrete := M.ReadInt()
+		F := S.AxisDiscrete
+		if D {
+			wire.DebugEvent(O, F == nil, "axis_discrete", axis, discrete)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), axis, discrete)
+		}
+	case 9:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		axis := PointerAxis(M.ReadUint())
+		value120 := M.ReadInt()
+		F := S.AxisValue120
+		if D {
+			wire.DebugEvent(O, F == nil, "axis_value120", axis, value120)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), axis, value120)
+		}
+	case 10:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		axis := PointerAxis(M.ReadUint())
+		direction := PointerAxisRelativeDirection(M.ReadUint())
+		F := S.AxisRelativeDirection
+		if D {
+			wire.DebugEvent(O, F == nil, "axis_relative_direction", axis, direction)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), axis, direction)
+		}
+	case 11:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		surfaceX := M.ReadFixed()
+		surfaceY := M.ReadFixed()
+		F := S.Warp
+		if D {
+			wire.DebugEvent(O, F == nil, "warp", surfaceX, surfaceY)
+		}
+		if F != nil {
+			return F(wire.Wrap[Pointer](O), surfaceX, surfaceY)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Set the pointer surface
+//
+// Set the pointer surface, i.e., the surface that contains the
+// pointer image (cursor). This request gives the surface the role
+// of a cursor. If the surface already has another role, it raises
+// a protocol error.
+//
+// The cursor actually changes only if the pointer
+// focus for this device is one of the requesting client's surfaces
+// or the surface parameter is the current pointer surface. If
+// there was a previous surface set with this request it is
+// replaced. If surface is NULL, the pointer image is hidden.
+//
+// The parameters hotspot_x and hotspot_y define the position of
+// the pointer surface relative to the pointer location. Its
+// top-left corner is always at (x, y) - (hotspot_x, hotspot_y),
+// where (x, y) are the coordinates of the pointer location, in
+// surface-local coordinates.
+//
+// On [Surface.Offset] requests to the pointer surface, hotspot_x
+// and hotspot_y are decremented by the x and y parameters
+// passed to the request. The offset must be applied by
+// [Surface.Commit] as usual.
+//
+// The hotspot can also be updated by passing the currently set
+// pointer surface to this request with new values for hotspot_x
+// and hotspot_y.
+//
+// The input region is ignored for [Surfaces] with the role of
+// a cursor. When the use as a cursor ends, the [Surface] is
+// unmapped.
+//
+// The serial parameter must match the latest [PointerListener.Enter]
+// serial number sent to the client. Otherwise the request will be
+// ignored.
+func (S *Pointer) SetCursor(serial uint32, surface Surface, hotspotX int32, hotspotY int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(serial)
+	M.WriteUint(wire.Unwrap(surface).Id())
+	M.WriteInt(hotspotX)
+	M.WriteInt(hotspotY)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "set_cursor", serial, surface, hotspotX, hotspotY)
+	}
+}
+
+// # Release the pointer object
+//
+// Using this request a client can tell the server that it is not going to
+// use the pointer object anymore.
+//
+// This request destroys the pointer proxy object, so clients must not call
+// wl_pointer_destroy() after using this request.
+func (S *Pointer) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+type PointerError int32
+
+const (
+	PointerErrorRole PointerError = 0
+)
+
+const strPointerError = "role"
+
+var idxPointerError = [...]uint32{0, 4}
+
+func (v PointerError) String() string {
+	return wire.FmtEnumIntArr("PointerError", strPointerError, idxPointerError[:], int32(v))
+}
+
+// # Physical button state
+//
+// Describes the physical state of a button that produced the button
+// event.
+type PointerButtonState int32
+
+const (
+	PointerButtonStateReleased PointerButtonState = 0
+	PointerButtonStatePressed  PointerButtonState = 1
+)
+
+const strPointerButtonState = "releasedpressed"
+
+var idxPointerButtonState = [...]uint32{0, 8, 15}
+
+func (v PointerButtonState) String() string {
+	return wire.FmtEnumIntArr("PointerButtonState", strPointerButtonState, idxPointerButtonState[:], int32(v))
+}
+
+// # Axis types
+//
+// Describes the axis types of scroll events.
+type PointerAxis int32
+
+const (
+	PointerAxisVerticalScroll   PointerAxis = 0
+	PointerAxisHorizontalScroll PointerAxis = 1
+)
+
+const strPointerAxis = "vertical_scrollhorizontal_scroll"
+
+var idxPointerAxis = [...]uint32{0, 15, 32}
+
+func (v PointerAxis) String() string {
+	return wire.FmtEnumIntArr("PointerAxis", strPointerAxis, idxPointerAxis[:], int32(v))
+}
+
+// # Axis source types
+//
+// Describes the source types for axis events. This indicates to the
+// client how an axis event was physically generated; a client may
+// adjust the user interface accordingly. For example, scroll events
+// from a "finger" source may be in a smooth coordinate space with
+// kinetic scrolling whereas a "wheel" source may be in discrete steps
+// of a number of lines.
+//
+// The "continuous" axis source is a device generating events in a
+// continuous coordinate space, but using something other than a
+// finger. One example for this source is button-based scrolling where
+// the vertical motion of a device is converted to scroll events while
+// a button is held down.
+//
+// The "wheel tilt" axis source indicates that the actual device is a
+// wheel but the scroll event is not caused by a rotation but a
+// (usually sideways) tilt of the wheel.
+type PointerAxisSource int32
+
+const (
+	PointerAxisSourceWheel      PointerAxisSource = 0
+	PointerAxisSourceFinger     PointerAxisSource = 1
+	PointerAxisSourceContinuous PointerAxisSource = 2
+	PointerAxisSourceWheelTilt  PointerAxisSource = 3
+)
+
+const strPointerAxisSource = "wheelfingercontinuouswheel_tilt"
+
+var idxPointerAxisSource = [...]uint32{0, 5, 11, 21, 31}
+
+func (v PointerAxisSource) String() string {
+	return wire.FmtEnumIntArr("PointerAxisSource", strPointerAxisSource, idxPointerAxisSource[:], int32(v))
+}
+
+// # Axis relative direction
+//
+// This specifies the direction of the physical motion that caused a
+// [PointerAxis] event, relative to the [PointerAxis] direction.
+type PointerAxisRelativeDirection int32
+
+const (
+	PointerAxisRelativeDirectionIdentical PointerAxisRelativeDirection = 0
+	PointerAxisRelativeDirectionInverted  PointerAxisRelativeDirection = 1
+)
+
+const strPointerAxisRelativeDirection = "identicalinverted"
+
+var idxPointerAxisRelativeDirection = [...]uint32{0, 9, 17}
+
+func (v PointerAxisRelativeDirection) String() string {
+	return wire.FmtEnumIntArr("PointerAxisRelativeDirection", strPointerAxisRelativeDirection, idxPointerAxisRelativeDirection[:], int32(v))
+}
+
+// # Keyboard input device
+//
+// The [Keyboard] interface represents one or more keyboards
+// associated with a seat.
+//
+// Each [Keyboard] has the following logical state:
+//
+// - an active surface (possibly null),
+// - the keys currently logically down,
+// - the active modifiers,
+// - the active group.
+//
+// By default, the active surface is null, the keys currently logically down
+// are empty, the active modifiers and the active group are 0.
+type Keyboard wire.Wrapper[keyboard]
+
+type keyboard struct{}
+
+func (keyboard) Interface() *wire.Interface {
+	return &keyboardIface
+}
+
+var keyboardIface = wire.Interface{
+	Name:       "wl_keyboard",
+	Dispatcher: &KeyboardListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{1, 0, 0, 0, 0, 0},
+}
+
+func (S *Keyboard) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Keyboard].
+func (S *Keyboard) SetListener(l *KeyboardListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(keyboardIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type KeyboardListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Keyboard mapping
+	//
+	// This event provides a file descriptor to the client which can be
+	// memory-mapped in read-only mode to provide a keyboard mapping
+	// description.
+	//
+	// From version 7 onwards, the fd must be mapped with MAP_PRIVATE by
+	// the recipient, as MAP_SHARED may fail.
+	Keymap func(self Keyboard, format KeyboardKeymapFormat, fd int, size uint32) error
+
+	// # Enter event
+	//
+	// Notification that this seat's keyboard focus is on a certain
+	// surface.
+	//
+	// The compositor must send the [KeyboardListener.Modifiers] event after this
+	// event.
+	//
+	// In the [Keyboard] logical state, this event sets the active surface to
+	// the surface argument and the keys currently logically down to the keys
+	// in the keys argument. The compositor must not send this event if the
+	// [Keyboard] already had an active surface immediately before this event.
+	//
+	// Clients should not use the list of pressed keys to emulate key-press
+	// events. The order of keys in the list is unspecified.
+	Enter func(self Keyboard, serial uint32, surface Surface, keys []byte) error
+
+	// # Leave event
+	//
+	// Notification that this seat's keyboard focus is no longer on
+	// a certain surface.
+	//
+	// The leave notification is sent before the enter notification
+	// for the new focus.
+	//
+	// In the [Keyboard] logical state, this event resets all values to their
+	// defaults. The compositor must not send this event if the active surface
+	// of the [Keyboard] was not equal to the surface argument immediately
+	// before this event.
+	Leave func(self Keyboard, serial uint32, surface Surface) error
+
+	// # Key event
+	//
+	// A key was pressed or released.
+	// The time argument is a timestamp with millisecond
+	// granularity, with an undefined base.
+	//
+	// The key is a platform-specific key code that can be interpreted
+	// by feeding it to the keyboard mapping (see the keymap event).
+	//
+	// If this event produces a change in modifiers, then the resulting
+	// [KeyboardListener.Modifiers] event must be sent after this event.
+	//
+	// In the [Keyboard] logical state, this event adds the key to the keys
+	// currently logically down (if the state argument is pressed) or removes
+	// the key from the keys currently logically down (if the state argument is
+	// released). The compositor must not send this event if the [Keyboard]
+	// did not have an active surface immediately before this event. The
+	// compositor must not send this event if state is pressed (resp. released)
+	// and the key was already logically down (resp. was not logically down)
+	// immediately before this event.
+	//
+	// Since version 10, compositors may send key events with the "repeated"
+	// key state when a [KeyboardListener.RepeatInfo] event with a rate argument of
+	// 0 has been received. This allows the compositor to take over the
+	// responsibility of key repetition.
+	Key func(self Keyboard, serial uint32, time uint32, key uint32, state KeyboardKeyState) error
+
+	// # Modifier and group state
+	//
+	// Notifies clients that the modifier and/or group state has
+	// changed, and it should update its local state.
+	//
+	// The compositor may send this event without a surface of the client
+	// having keyboard focus, for example to tie modifier information to
+	// pointer focus instead. If a modifier event with pressed modifiers is sent
+	// without a prior enter event, the client can assume the modifier state is
+	// valid until it receives the next [KeyboardListener.Modifiers] event. In order to
+	// reset the modifier state again, the compositor can send a
+	// [KeyboardListener.Modifiers] event with no pressed modifiers.
+	//
+	// In the [Keyboard] logical state, this event updates the modifiers and
+	// group.
+	Modifiers func(self Keyboard, serial uint32, modsDepressed uint32, modsLatched uint32, modsLocked uint32, group uint32) error
+
+	// # Repeat rate and delay
+	//
+	// Informs the client about the keyboard's repeat rate and delay.
+	//
+	// This event is sent as soon as the [Keyboard] object has been created,
+	// and is guaranteed to be received by the client before any key press
+	// event.
+	//
+	// Negative values for either rate or delay are illegal. A rate of zero
+	// will disable any repeating (regardless of the value of delay).
+	//
+	// This event can be sent later on as well with a new value if necessary,
+	// so clients should continue listening for the event past the creation
+	// of [Keyboard].
+	RepeatInfo func(self Keyboard, rate int32, delay int32) error
+}
+
+func (S *KeyboardListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		format := KeyboardKeymapFormat(M.ReadUint())
+		fd := M.Fd[0]
+		size := M.ReadUint()
+		F := S.Keymap
+		if D {
+			wire.DebugEvent(O, F == nil, "keymap", format, fd, size)
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), format, fd, size)
+		}
+	case 1:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		B = append(B, M.ReadUint())
+		keys, err := M.ReadArray()
+		if err != nil {
+			return err
+		}
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Enter
+		if D {
+			wire.DebugEvent(O, F == nil, "enter", serial, N[0], keys)
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), serial, wire.Wrap[Surface](N[0]), keys)
+		}
+	case 2:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		B = append(B, M.ReadUint())
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Leave
+		if D {
+			wire.DebugEvent(O, F == nil, "leave", serial, N[0])
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), serial, wire.Wrap[Surface](N[0]))
+		}
+	case 3:
+		if err := M.BoundsCheck(16); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		time := M.ReadUint()
+		key := M.ReadUint()
+		state := KeyboardKeyState(M.ReadUint())
+		F := S.Key
+		if D {
+			wire.DebugEvent(O, F == nil, "key", serial, time, key, state)
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), serial, time, key, state)
+		}
+	case 4:
+		if err := M.BoundsCheck(20); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		modsDepressed := M.ReadUint()
+		modsLatched := M.ReadUint()
+		modsLocked := M.ReadUint()
+		group := M.ReadUint()
+		F := S.Modifiers
+		if D {
+			wire.DebugEvent(O, F == nil, "modifiers", serial, modsDepressed, modsLatched, modsLocked, group)
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), serial, modsDepressed, modsLatched, modsLocked, group)
+		}
+	case 5:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		rate := M.ReadInt()
+		delay := M.ReadInt()
+		F := S.RepeatInfo
+		if D {
+			wire.DebugEvent(O, F == nil, "repeat_info", rate, delay)
+		}
+		if F != nil {
+			return F(wire.Wrap[Keyboard](O), rate, delay)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// Release the keyboard object
+func (S *Keyboard) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Keyboard mapping format
+//
+// This specifies the format of the keymap provided to the
+// client with the [KeyboardListener.Keymap] event.
+type KeyboardKeymapFormat int32
+
+const (
+	KeyboardKeymapFormatNoKeymap KeyboardKeymapFormat = 0
+	KeyboardKeymapFormatXkbV1    KeyboardKeymapFormat = 1
+)
+
+const strKeyboardKeymapFormat = "no_keymapxkb_v1"
+
+var idxKeyboardKeymapFormat = [...]uint32{0, 9, 15}
+
+func (v KeyboardKeymapFormat) String() string {
+	return wire.FmtEnumIntArr("KeyboardKeymapFormat", strKeyboardKeymapFormat, idxKeyboardKeymapFormat[:], int32(v))
+}
+
+// # Physical key state
+//
+// Describes the physical state of a key that produced the key event.
+//
+// Since version 10, the key can be in a "repeated" pseudo-state which
+// means the same as "pressed", but is used to signal repetition in the
+// key event.
+//
+// The key may only enter the repeated state after entering the pressed
+// state and before entering the released state. This event may be
+// generated multiple times while the key is down.
+type KeyboardKeyState int32
+
+const (
+	KeyboardKeyStateReleased KeyboardKeyState = 0
+	KeyboardKeyStatePressed  KeyboardKeyState = 1
+	KeyboardKeyStateRepeated KeyboardKeyState = 2
+)
+
+const strKeyboardKeyState = "releasedpressedrepeated"
+
+var idxKeyboardKeyState = [...]uint32{0, 8, 15, 23}
+
+func (v KeyboardKeyState) String() string {
+	return wire.FmtEnumIntArr("KeyboardKeyState", strKeyboardKeyState, idxKeyboardKeyState[:], int32(v))
+}
+
+// # Touchscreen input device
+//
+// The [Touch] interface represents a touchscreen
+// associated with a seat.
+//
+// Touch interactions can consist of one or more contacts.
+// For each contact, a series of events is generated, starting
+// with a down event, followed by zero or more motion events,
+// and ending with an up event. Events relating to the same
+// contact point can be identified by the ID of the sequence.
+type Touch wire.Wrapper[touch]
+
+type touch struct{}
+
+func (touch) Interface() *wire.Interface {
+	return &touchIface
+}
+
+var touchIface = wire.Interface{
+	Name:       "wl_touch",
+	Dispatcher: &TouchListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0, 0, 0, 0, 0, 0, 0},
+}
+
+func (S *Touch) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Touch].
+func (S *Touch) SetListener(l *TouchListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(touchIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type TouchListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Touch down event and beginning of a touch sequence
+	//
+	// A new touch point has appeared on the surface. This touch point is
+	// assigned a unique ID. Future events from this touch point reference
+	// this ID. The ID ceases to be valid after a touch up event and may be
+	// reused in the future.
+	Down func(self Touch, serial uint32, time uint32, surface Surface, id int32, x float64, y float64) error
+
+	// # End of a touch event sequence
+	//
+	// The touch point has disappeared. No further events will be sent for
+	// this touch point and the touch point's ID is released and may be
+	// reused in a future touch down event.
+	Up func(self Touch, serial uint32, time uint32, id int32) error
+
+	// # Update of touch point coordinates
+	//
+	// A touch point has changed coordinates.
+	Motion func(self Touch, time uint32, id int32, x float64, y float64) error
+
+	// # End of touch frame event
+	//
+	// Indicates the end of a set of events that logically belong together.
+	// A client is expected to accumulate the data in all events within the
+	// frame before proceeding.
+	//
+	// A [TouchListener.Frame] terminates at least one event but otherwise no
+	// guarantee is provided about the set of events within a frame. A client
+	// must assume that any state not updated in a frame is unchanged from the
+	// previously known state.
+	Frame func(self Touch) error
+
+	// # Touch session cancelled
+	//
+	// Sent if the compositor decides the touch stream is a global
+	// gesture. No further events are sent to the clients from that
+	// particular gesture. Touch cancellation applies to all touch points
+	// currently active on this client's surface. The client is
+	// responsible for finalizing the touch points, future touch points on
+	// this surface may reuse the touch point ID.
+	//
+	// No frame event is required after the cancel event.
+	Cancel func(self Touch) error
+
+	// # Update shape of touch point
+	//
+	// Sent when a touchpoint has changed its shape.
+	//
+	// This event does not occur on its own. It is sent before a
+	// [TouchListener.Frame] event and carries the new shape information for
+	// any previously reported, or new touch points of that frame.
+	//
+	// Other events describing the touch point such as [TouchListener.Down],
+	// [TouchListener.Motion] or [TouchListener.Orientation] may be sent within the
+	// same [TouchListener.Frame]. A client should treat these events as a single
+	// logical touch point update. The order of [TouchListener.Shape],
+	// [TouchListener.Orientation] and [TouchListener.Motion] is not guaranteed.
+	// A [TouchListener.Down] event is guaranteed to occur before the first
+	// [TouchListener.Shape] event for this touch ID but both events may occur within
+	// the same [TouchListener.Frame].
+	//
+	// A touchpoint shape is approximated by an ellipse through the major and
+	// minor axis length. The major axis length describes the longer diameter
+	// of the ellipse, while the minor axis length describes the shorter
+	// diameter. Major and minor are orthogonal and both are specified in
+	// surface-local coordinates. The center of the ellipse is always at the
+	// touchpoint location as reported by [TouchListener.Down] or [TouchListener.Motion].
+	//
+	// This event is only sent by the compositor if the touch device supports
+	// shape reports. The client has to make reasonable assumptions about the
+	// shape if it did not receive this event.
+	Shape func(self Touch, id int32, major float64, minor float64) error
+
+	// # Update orientation of touch point
+	//
+	// Sent when a touchpoint has changed its orientation.
+	//
+	// This event does not occur on its own. It is sent before a
+	// [TouchListener.Frame] event and carries the new shape information for
+	// any previously reported, or new touch points of that frame.
+	//
+	// Other events describing the touch point such as [TouchListener.Down],
+	// [TouchListener.Motion] or [TouchListener.Shape] may be sent within the
+	// same [TouchListener.Frame]. A client should treat these events as a single
+	// logical touch point update. The order of [TouchListener.Shape],
+	// [TouchListener.Orientation] and [TouchListener.Motion] is not guaranteed.
+	// A [TouchListener.Down] event is guaranteed to occur before the first
+	// [TouchListener.Orientation] event for this touch ID but both events may occur
+	// within the same [TouchListener.Frame].
+	//
+	// The orientation describes the clockwise angle of a touchpoint's major
+	// axis to the positive surface y-axis and is normalized to the -180 to
+	// +180 degree range. The granularity of orientation depends on the touch
+	// device, some devices only support binary rotation values between 0 and
+	// 90 degrees.
+	//
+	// This event is only sent by the compositor if the touch device supports
+	// orientation reports.
+	Orientation func(self Touch, id int32, orientation float64) error
+}
+
+func (S *TouchListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		B := make([]uint32, 0, 1)
+		J := make([]*wire.Object, 0, 1)
+		if err := M.BoundsCheck(24); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		time := M.ReadUint()
+		B = append(B, M.ReadUint())
+		id := M.ReadInt()
+		x := M.ReadFixed()
+		y := M.ReadFixed()
+		N, err := wire.Lookup(O.Conn(), B, J)
+		if err != nil {
+			return err
+		}
+		F := S.Down
+		if D {
+			wire.DebugEvent(O, F == nil, "down", serial, time, N[0], id, x, y)
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O), serial, time, wire.Wrap[Surface](N[0]), id, x, y)
+		}
+	case 1:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		serial := M.ReadUint()
+		time := M.ReadUint()
+		id := M.ReadInt()
+		F := S.Up
+		if D {
+			wire.DebugEvent(O, F == nil, "up", serial, time, id)
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O), serial, time, id)
+		}
+	case 2:
+		if err := M.BoundsCheck(16); err != nil {
+			return err
+		}
+		time := M.ReadUint()
+		id := M.ReadInt()
+		x := M.ReadFixed()
+		y := M.ReadFixed()
+		F := S.Motion
+		if D {
+			wire.DebugEvent(O, F == nil, "motion", time, id, x, y)
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O), time, id, x, y)
+		}
+	case 3:
+		F := S.Frame
+		if D {
+			wire.DebugEvent(O, F == nil, "frame")
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O))
+		}
+	case 4:
+		F := S.Cancel
+		if D {
+			wire.DebugEvent(O, F == nil, "cancel")
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O))
+		}
+	case 5:
+		if err := M.BoundsCheck(12); err != nil {
+			return err
+		}
+		id := M.ReadInt()
+		major := M.ReadFixed()
+		minor := M.ReadFixed()
+		F := S.Shape
+		if D {
+			wire.DebugEvent(O, F == nil, "shape", id, major, minor)
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O), id, major, minor)
+		}
+	case 6:
+		if err := M.BoundsCheck(8); err != nil {
+			return err
+		}
+		id := M.ReadInt()
+		orientation := M.ReadFixed()
+		F := S.Orientation
+		if D {
+			wire.DebugEvent(O, F == nil, "orientation", id, orientation)
+		}
+		if F != nil {
+			return F(wire.Wrap[Touch](O), id, orientation)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// Release the touch object
+func (S *Touch) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Compositor output region
+//
+// An output describes part of the compositor geometry.  The
+// compositor works in the 'compositor coordinate system' and an
+// output corresponds to a rectangular area in that space that is
+// actually visible.  This typically corresponds to a monitor that
+// displays part of the compositor space.  This object is published
+// as global during start up, or when a monitor is hotplugged.
+type Output wire.Wrapper[output]
+
+type output struct{}
+
+func (output) Interface() *wire.Interface {
+	return &outputIface
+}
+
+var outputIface = wire.Interface{
+	Name:       "wl_output",
+	Dispatcher: &OutputListener{},
+	ErrorStr:   nil,
+	NumFd:      []int{0, 0, 0, 0, 0, 0},
+}
+
+func (S *Output) Destroy() {
+	wire.Unwrap(*S).Destroy()
+}
+
+// SetListener sets the listener for events received by the [Output].
+func (S *Output) SetListener(l *OutputListener) {
+	if l == nil {
+		wire.Unwrap(*S).SetDispatcher(outputIface.Dispatcher)
+	} else {
+		wire.Unwrap(*S).SetDispatcher(l)
+	}
+}
+
+type OutputListener struct {
+	// Unkeyed initialization is prohibited.
+	_ struct{}
+
+	// # Properties of the output
+	//
+	// The geometry event describes geometric properties of the output.
+	// The event is sent when binding to the output object and whenever
+	// any of the properties change.
+	//
+	// The physical size can be set to zero if it doesn't make sense for this
+	// output (e.g. for projectors or virtual outputs).
+	//
+	// The geometry event will be followed by a done event (starting from
+	// version 2).
+	//
+	// Clients should use [SurfaceListener.PreferredBufferTransform] instead of the
+	// transform advertised by this event to find the preferred buffer
+	// transform to use for a surface.
+	//
+	// Note: [Output] only advertises partial information about the output
+	// position and identification. Some compositors, for instance those not
+	// implementing a desktop-style output layout or those exposing virtual
+	// outputs, might fake this information. Instead of using x and y, clients
+	// should use xdg_output.logical_position. Instead of using make and model,
+	// clients should use name and description.
+	Geometry func(self Output, x int32, y int32, physicalWidth int32, physicalHeight int32, subpixel OutputSubpixel, make *string, model *string, transform OutputTransform) error
+
+	// # Advertise available modes for the output
+	//
+	// The mode event describes an available mode for the output.
+	//
+	// The event is sent when binding to the output object and there
+	// will always be one mode, the current mode.  The event is sent
+	// again if an output changes mode, for the mode that is now
+	// current.  In other words, the current mode is always the last
+	// mode that was received with the current flag set.
+	//
+	// Non-current modes are deprecated. A compositor can decide to only
+	// advertise the current mode and never send other modes. Clients
+	// should not rely on non-current modes.
+	//
+	// The size of a mode is given in physical hardware units of
+	// the output device. This is not necessarily the same as
+	// the output size in the global compositor space. For instance,
+	// the output may be scaled, as described in [OutputListener.Scale],
+	// or transformed, as described in [OutputTransform]. Clients
+	// willing to retrieve the output size in the global compositor
+	// space should use xdg_output.logical_size instead.
+	//
+	// The vertical refresh rate can be set to zero if it doesn't make
+	// sense for this output (e.g. for virtual outputs).
+	//
+	// The mode event will be followed by a done event (starting from
+	// version 2).
+	//
+	// Clients should not use the refresh rate to schedule frames. Instead,
+	// they should use the [Surface.Frame] event or the presentation-time
+	// protocol.
+	//
+	// Note: this information is not always meaningful for all outputs. Some
+	// compositors, such as those exposing virtual outputs, might fake the
+	// refresh rate or the size.
+	Mode func(self Output, flags OutputMode, width int32, height int32, refresh int32) error
+
+	// # Sent all information about output
+	//
+	// This event is sent after all other properties have been
+	// sent after binding to the output object and after any
+	// other property changes done after that. This allows
+	// changes to the output properties to be seen as
+	// atomic, even if they happen via multiple events.
+	Done func(self Output) error
+
+	// # Output scaling properties
+	//
+	// This event contains scaling geometry information
+	// that is not in the geometry event. It may be sent after
+	// binding the output object or if the output scale changes
+	// later. The compositor will emit a non-zero, positive
+	// value for scale. If it is not sent, the client should
+	// assume a scale of 1.
+	//
+	// A scale larger than 1 means that the compositor will
+	// automatically scale surface buffers by this amount
+	// when rendering. This is used for very high resolution
+	// displays where applications rendering at the native
+	// resolution would be too small to be legible.
+	//
+	// Clients should use [SurfaceListener.PreferredBufferScale]
+	// instead of this event to find the preferred buffer
+	// scale to use for a surface.
+	//
+	// The scale event will be followed by a done event.
+	Scale func(self Output, factor int32) error
+
+	// # Name of this output
+	//
+	// Many compositors will assign user-friendly names to their outputs, show
+	// them to the user, allow the user to refer to an output, etc. The client
+	// may wish to know this name as well to offer the user similar behaviors.
+	//
+	// The name is a UTF-8 string with no convention defined for its contents.
+	// Each name is unique among all [Output] globals. The name is only
+	// guaranteed to be unique for the compositor instance.
+	//
+	// The same output name is used for all clients for a given [Output]
+	// global. Thus, the name can be shared across processes to refer to a
+	// specific [Output] global.
+	//
+	// The name is not guaranteed to be persistent across sessions, thus cannot
+	// be used to reliably identify an output in e.g. configuration files.
+	//
+	// Examples of names include 'HDMI-A-1', 'WL-1', 'X11-1', etc. However, do
+	// not assume that the name is a reflection of an underlying DRM connector,
+	// X11 connection, etc.
+	//
+	// The name event is sent after binding the output object. This event is
+	// only sent once per output object, and the name does not change over the
+	// lifetime of the [Output] global.
+	//
+	// Compositors may re-use the same output name if the [Output] global is
+	// destroyed and re-created later. Compositors should avoid re-using the
+	// same name if possible.
+	//
+	// The name event will be followed by a done event.
+	Name func(self Output, name *string) error
+
+	// # Human-readable description of this output
+	//
+	// Many compositors can produce human-readable descriptions of their
+	// outputs. The client may wish to know this description as well, e.g. for
+	// output selection purposes.
+	//
+	// The description is a UTF-8 string with no convention defined for its
+	// contents. The description is not guaranteed to be unique among all
+	// [Output] globals. Examples might include 'Foocorp 11" Display' or
+	// 'Virtual X11 output via :1'.
+	//
+	// The description event is sent after binding the output object and
+	// whenever the description changes. The description is optional, and may
+	// not be sent at all.
+	//
+	// The description event will be followed by a done event.
+	Description func(self Output, description *string) error
+}
+
+func (S *OutputListener) Dispatch(O *wire.Object, M wire.Message, D bool) error {
+	if err := M.BoundsCheck(wire.HeaderSize); err != nil {
+		return err
+	}
+	switch M.ReadHeader().Op() {
+	case 0:
+		if err := M.BoundsCheck(24); err != nil {
+			return err
+		}
+		x := M.ReadInt()
+		y := M.ReadInt()
+		physicalWidth := M.ReadInt()
+		physicalHeight := M.ReadInt()
+		subpixel := OutputSubpixel(M.ReadInt())
+		make, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		model, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		transform := OutputTransform(M.ReadInt())
+		F := S.Geometry
+		if D {
+			wire.DebugEvent(O, F == nil, "geometry", x, y, physicalWidth, physicalHeight, subpixel, make, model, transform)
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O), x, y, physicalWidth, physicalHeight, subpixel, make, model, transform)
+		}
+	case 1:
+		if err := M.BoundsCheck(16); err != nil {
+			return err
+		}
+		flags := OutputMode(M.ReadUint())
+		width := M.ReadInt()
+		height := M.ReadInt()
+		refresh := M.ReadInt()
+		F := S.Mode
+		if D {
+			wire.DebugEvent(O, F == nil, "mode", flags, width, height, refresh)
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O), flags, width, height, refresh)
+		}
+	case 2:
+		F := S.Done
+		if D {
+			wire.DebugEvent(O, F == nil, "done")
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O))
+		}
+	case 3:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		factor := M.ReadInt()
+		F := S.Scale
+		if D {
+			wire.DebugEvent(O, F == nil, "scale", factor)
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O), factor)
+		}
+	case 4:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		name, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		F := S.Name
+		if D {
+			wire.DebugEvent(O, F == nil, "name", name)
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O), name)
+		}
+	case 5:
+		if err := M.BoundsCheck(4); err != nil {
+			return err
+		}
+		description, err := M.ReadString()
+		if err != nil {
+			return err
+		}
+		F := S.Description
+		if D {
+			wire.DebugEvent(O, F == nil, "description", description)
+		}
+		if F != nil {
+			return F(wire.Wrap[Output](O), description)
+		}
+	default:
+		return wire.ErrOpInvalid
+	}
+	return nil
+}
+
+// # Release the output object
+//
+// Using this request a client can tell the server that it is not going to
+// use the output object anymore.
+func (S *Output) Release() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "release")
+	}
+}
+
+// # Subpixel geometry information
+//
+// This enumeration describes how the physical
+// pixels on an output are laid out.
+type OutputSubpixel int32
+
+const (
+	OutputSubpixelUnknown       OutputSubpixel = 0
+	OutputSubpixelNone          OutputSubpixel = 1
+	OutputSubpixelHorizontalRgb OutputSubpixel = 2
+	OutputSubpixelHorizontalBgr OutputSubpixel = 3
+	OutputSubpixelVerticalRgb   OutputSubpixel = 4
+	OutputSubpixelVerticalBgr   OutputSubpixel = 5
+)
+
+const strOutputSubpixel = "unknownnonehorizontal_rgbhorizontal_bgrvertical_rgbvertical_bgr"
+
+var idxOutputSubpixel = [...]uint32{0, 7, 11, 25, 39, 51, 63}
+
+func (v OutputSubpixel) String() string {
+	return wire.FmtEnumIntArr("OutputSubpixel", strOutputSubpixel, idxOutputSubpixel[:], int32(v))
+}
+
+// # Transformation applied to buffer contents
+//
+// This describes transformations that clients and compositors apply to
+// buffer contents.
+//
+// The flipped values correspond to an initial flip around a
+// vertical axis followed by rotation.
+//
+// The purpose is mainly to allow clients to render accordingly and
+// tell the compositor, so that for fullscreen surfaces, the
+// compositor will still be able to scan out directly from client
+// surfaces.
+type OutputTransform int32
+
+const (
+	OutputTransformNormal     OutputTransform = 0
+	OutputTransform90         OutputTransform = 1
+	OutputTransform180        OutputTransform = 2
+	OutputTransform270        OutputTransform = 3
+	OutputTransformFlipped    OutputTransform = 4
+	OutputTransformFlipped90  OutputTransform = 5
+	OutputTransformFlipped180 OutputTransform = 6
+	OutputTransformFlipped270 OutputTransform = 7
+)
+
+const strOutputTransform = "normal90180270flippedflipped_90flipped_180flipped_270"
+
+var idxOutputTransform = [...]uint32{0, 6, 8, 11, 14, 21, 31, 42, 53}
+
+func (v OutputTransform) String() string {
+	return wire.FmtEnumIntArr("OutputTransform", strOutputTransform, idxOutputTransform[:], int32(v))
+}
+
+// # Mode information
+//
+// These flags describe properties of an output mode.
+// They are used in the flags bitfield of the mode event.
+type OutputMode uint32
+
+const (
+	OutputModeCurrent   OutputMode = 0x1
+	OutputModePreferred OutputMode = 0x2
+)
+
+func (v OutputMode) String() string {
+	return wire.FmtEnumUint("OutputMode", uint32(v))
+}
+
+// # Region interface
+//
+// A region object describes an area.
+//
+// Region objects are used to describe the opaque and input
+// regions of a surface.
+type Region wire.Wrapper[region]
+
+type region struct{}
+
+func (region) Interface() *wire.Interface {
+	return &regionIface
+}
+
+var regionIface = wire.Interface{
+	Name:       "wl_region",
+	Dispatcher: nil,
+	ErrorStr:   nil,
+	NumFd:      nil,
+}
+
+// # Destroy region
+//
+// Destroy the region.  This will invalidate the object ID.
+func (S *Region) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Add rectangle to region
+//
+// Add the specified rectangle to the region.
+func (S *Region) Add(x int32, y int32, width int32, height int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteInt(width)
+	M.WriteInt(height)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "add", x, y, width, height)
+	}
+}
+
+// # Subtract rectangle from region
+//
+// Subtract the specified rectangle from the region.
+func (S *Region) Subtract(x int32, y int32, width int32, height int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	M.WriteInt(width)
+	M.WriteInt(height)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "subtract", x, y, width, height)
+	}
+}
+
+// # Sub-surface compositing
+//
+// The global interface exposing sub-surface compositing capabilities.
+// A [Surface], that has sub-surfaces associated, is called the
+// parent surface. Sub-surfaces can be arbitrarily nested and create
+// a tree of sub-surfaces.
+//
+// The root surface in a tree of sub-surfaces is the main
+// surface. The main surface cannot be a sub-surface, because
+// sub-surfaces must always have a parent.
+//
+// A main surface with its sub-surfaces forms a (compound) window.
+// For window management purposes, this set of [Surface] objects is
+// to be considered as a single window, and it should also behave as
+// such.
+//
+// The aim of sub-surfaces is to offload some of the compositing work
+// within a window from clients to the compositor. A prime example is
+// a video player with decorations and video in separate [Surface]
+// objects. This should allow the compositor to pass YUV video buffer
+// processing to dedicated overlay hardware when possible.
+type Subcompositor wire.Wrapper[subcompositor]
+
+type subcompositor struct{}
+
+func (subcompositor) Interface() *wire.Interface {
+	return &subcompositorIface
+}
+
+var subcompositorIface = wire.Interface{
+	Name:       "wl_subcompositor",
+	Dispatcher: nil,
+	ErrorStr:   func(v uint32) string { return SubcompositorError(v).String() },
+	NumFd:      nil,
+}
+
+// # Unbind from the subcompositor interface
+//
+// Informs the server that the client will not be using this
+// protocol object anymore. This does not affect any other
+// objects, [Subsurface] objects included.
+func (S *Subcompositor) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Give a surface the role sub-surface
+//
+// Create a sub-surface interface for the given surface, and
+// associate it with the given parent surface. This turns a
+// plain [Surface] into a sub-surface.
+//
+// The to-be sub-surface must not already have another role, and it
+// must not have an existing [Subsurface] object. Otherwise the
+// bad_surface protocol error is raised.
+//
+// Adding sub-surfaces to a parent is a double-buffered operation on the
+// parent (see [Surface.Commit]). The effect of adding a sub-surface
+// becomes visible on the next time the state of the parent surface is
+// applied.
+//
+// The parent surface must not be one of the child surface's descendants,
+// and the parent must be different from the child surface, otherwise the
+// bad_parent protocol error is raised.
+//
+// This request modifies the behaviour of [Surface.Commit] request on
+// the sub-surface, see the documentation on [Subsurface] interface.
+func (S *Subcompositor) GetSubsurface(surface Surface, parent Surface) Subsurface {
+	O, C, M, D := wire.Prologue(*S)
+	var R Subsurface
+	R = wire.NewIdChild[Subsurface](C, M, O)
+	M.WriteUint(wire.Unwrap(surface).Id())
+	M.WriteUint(wire.Unwrap(parent).Id())
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "get_subsurface", (*wire.NewId)(wire.Unwrap(R)), surface, parent)
+	}
+	return R
+}
+
+type SubcompositorError int32
+
+const (
+	SubcompositorErrorBadSurface SubcompositorError = 0
+	SubcompositorErrorBadParent  SubcompositorError = 1
+)
+
+const strSubcompositorError = "bad_surfacebad_parent"
+
+var idxSubcompositorError = [...]uint32{0, 11, 21}
+
+func (v SubcompositorError) String() string {
+	return wire.FmtEnumIntArr("SubcompositorError", strSubcompositorError, idxSubcompositorError[:], int32(v))
+}
+
+// # Sub-surface interface to a Surface
+//
+// An additional interface to a [Surface] object, which has been
+// made a sub-surface. A sub-surface has one parent surface. A
+// sub-surface's size and position are not limited to that of the parent.
+// Particularly, a sub-surface is not automatically clipped to its
+// parent's area.
+//
+// A sub-surface becomes mapped, when a non-NULL [Buffer] is applied
+// and the parent surface is mapped. The order of which one happens
+// first is irrelevant. A sub-surface is hidden if the parent becomes
+// hidden, or if a NULL [Buffer] is applied. These rules apply
+// recursively through the tree of surfaces.
+//
+// A sub-surface can be in one of two modes. The possible modes are
+// synchronized and desynchronized, see methods [Subsurface.SetSync] and
+// [Subsurface.SetDesync].
+//
+// The main surface can be thought to be always in desynchronized mode,
+// since it does not have a parent in the sub-surfaces sense.
+//
+// Even if a sub-surface is in desynchronized mode, it will behave as
+// in synchronized mode, if its parent surface behaves as in
+// synchronized mode. This rule is applied recursively throughout the
+// tree of surfaces. This means, that one can set a sub-surface into
+// synchronized mode, and then assume that all its child and grand-child
+// sub-surfaces are synchronized, too, without explicitly setting them.
+//
+// If a surface behaves as in synchronized mode, it is effectively
+// synchronized, otherwise it is effectively desynchronized.
+//
+// A sub-surface is initially in the synchronized mode.
+//
+// The [Subsurface] interface has requests which modify double-buffered
+// state of the parent surface ([Subsurface.SetPosition], .place_above and
+// .place_below).
+//
+// Destroying a sub-surface takes effect immediately. If you need to
+// synchronize the removal of a sub-surface to the parent surface update,
+// unmap the sub-surface first by attaching a NULL [Buffer], update parent,
+// and then destroy the sub-surface.
+//
+// If the parent [Surface] object is destroyed, the sub-surface is
+// unmapped.
+//
+// A sub-surface never has the keyboard focus of any seat.
+//
+// The [Surface.Offset] request is ignored: clients must use set_position
+// instead to move the sub-surface.
+type Subsurface wire.Wrapper[subsurface]
+
+type subsurface struct{}
+
+func (subsurface) Interface() *wire.Interface {
+	return &subsurfaceIface
+}
+
+var subsurfaceIface = wire.Interface{
+	Name:       "wl_subsurface",
+	Dispatcher: nil,
+	ErrorStr:   func(v uint32) string { return SubsurfaceError(v).String() },
+	NumFd:      nil,
+}
+
+// # Remove sub-surface interface
+//
+// The sub-surface interface is removed from the [Surface] object
+// that was turned into a sub-surface with a
+// [Subcompositor.GetSubsurface] request. The wl_surface's association
+// to the parent is deleted. The [Surface] is unmapped immediately.
+func (S *Subsurface) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Reposition the sub-surface
+//
+// This sets the position of the sub-surface, relative to the parent
+// surface.
+//
+// The sub-surface will be moved so that its origin (top left
+// corner pixel) will be at the location x, y of the parent surface
+// coordinate system. The coordinates are not restricted to the parent
+// surface area. Negative values are allowed.
+//
+// The initial position is 0, 0.
+//
+// Position is double-buffered state on the parent surface, see
+// [Subsurface] and [Surface.Commit] for more information.
+func (S *Subsurface) SetPosition(x int32, y int32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteInt(x)
+	M.WriteInt(y)
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "set_position", x, y)
+	}
+}
+
+// # Restack the sub-surface
+//
+// This sub-surface is taken from the stack, and put back just
+// above the reference surface, changing the z-order of the sub-surfaces.
+// The reference surface must be one of the sibling surfaces, or the
+// parent surface. Using any other surface, including this sub-surface,
+// will cause a protocol error.
+//
+// A new sub-surface is initially added as the top-most in the stack
+// of its siblings and parent.
+//
+// Z-order is double-buffered state on the parent surface, see
+// [Subsurface] and [Surface.Commit] for more information.
+func (S *Subsurface) PlaceAbove(sibling Surface) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(sibling).Id())
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "place_above", sibling)
+	}
+}
+
+// # Restack the sub-surface
+//
+// The sub-surface is placed just below the reference surface.
+//
+// See [Subsurface.PlaceAbove].
+func (S *Subsurface) PlaceBelow(sibling Surface) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(sibling).Id())
+	wire.Write(C, O, M, 3, nil)
+	if D {
+		wire.DebugRequest(O, "place_below", sibling)
+	}
+}
+
+// # Set sub-surface to synchronized mode
+//
+// Change the commit behaviour of the sub-surface to synchronized
+// mode.
+//
+// See [Subsurface] and [Surface.Commit] for more information.
+func (S *Subsurface) SetSync() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 4, nil)
+	if D {
+		wire.DebugRequest(O, "set_sync")
+	}
+}
+
+// # Set sub-surface to desynchronized mode
+//
+// Change the commit behaviour of the sub-surface to desynchronized
+// mode.
+//
+// See [Subsurface] and [Surface.Commit] for more information.
+func (S *Subsurface) SetDesync() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 5, nil)
+	if D {
+		wire.DebugRequest(O, "set_desync")
+	}
+}
+
+type SubsurfaceError int32
+
+const (
+	SubsurfaceErrorBadSurface SubsurfaceError = 0
+)
+
+const strSubsurfaceError = "bad_surface"
+
+var idxSubsurfaceError = [...]uint32{0, 11}
+
+func (v SubsurfaceError) String() string {
+	return wire.FmtEnumIntArr("SubsurfaceError", strSubsurfaceError, idxSubsurfaceError[:], int32(v))
+}
+
+// # Wayland protocol fixes
+//
+// This global fixes problems with other core-protocol interfaces that
+// cannot be fixed in these interfaces themselves.
+type Fixes wire.Wrapper[fixes]
+
+type fixes struct{}
+
+func (fixes) Interface() *wire.Interface {
+	return &fixesIface
+}
+
+var fixesIface = wire.Interface{
+	Name:       "wl_fixes",
+	Dispatcher: nil,
+	ErrorStr:   func(v uint32) string { return FixesError(v).String() },
+	NumFd:      nil,
+}
+
+// Destroys this object
+func (S *Fixes) Destroy() {
+	O, C, M, D := wire.Prologue(*S)
+	wire.Write(C, O, M, 0, nil)
+	if D {
+		wire.DebugRequest(O, "destroy")
+	}
+}
+
+// # Destroy a Registry
+//
+// This request destroys a [Registry] object.
+//
+// The client should no longer use the [Registry] after making this
+// request.
+//
+// The compositor will emit a [DisplayListener.DeleteId] event with the object ID
+// of the registry and will no longer emit any events on the registry. The
+// client should re-use the object ID once it receives the
+// [DisplayListener.DeleteId] event.
+func (S *Fixes) DestroyRegistry(registry Registry) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(registry).Id())
+	wire.Write(C, O, M, 1, nil)
+	if D {
+		wire.DebugRequest(O, "destroy_registry", registry)
+	}
+}
+
+// # Acknowledge global removal
+//
+// Acknowledge the removal of the specified global.
+//
+// If no global with the specified name exists or the global is not removed,
+// the wl_fixes.invalid_ack_remove protocol error will be posted.
+//
+// Due to the Wayland protocol being asynchronous, the [Global] objects
+// cannot be destroyed immediately. For example, if a [Global] is removed
+// and a client attempts to bind that global around same time, it can
+// result in a protocol error due to an unknown global name in the bind
+// request.
+//
+// In order to avoid crashing clients, the compositor should remove the
+// [Global] once it is guaranteed that no more bind requests will come.
+//
+// The wl_fixes.ack_global_remove() request is used to signal to the
+// compositor that the client will not bind the given global anymore. After
+// all clients acknowledge the removal of the global, the compositor can
+// safely destroy it.
+//
+// The client must call the wl_fixes.ack_global_remove() request in
+// response to a wl_registry.global_remove() event even if it did not bind
+// the corresponding global.
+func (S *Fixes) AckGlobalRemove(registry Registry, name uint32) {
+	O, C, M, D := wire.Prologue(*S)
+	M.WriteUint(wire.Unwrap(registry).Id())
+	M.WriteUint(name)
+	wire.Write(C, O, M, 2, nil)
+	if D {
+		wire.DebugRequest(O, "ack_global_remove", registry, name)
+	}
+}
+
+// # Fixes error values
+//
+// These errors can be emitted in response to [Fixes] requests.
+type FixesError int32
+
+const (
+	FixesErrorInvalidAckRemove FixesError = 0
+)
+
+const strFixesError = "invalid_ack_remove"
+
+var idxFixesError = [...]uint32{0, 18}
+
+func (v FixesError) String() string {
+	return wire.FmtEnumIntArr("FixesError", strFixesError, idxFixesError[:], int32(v))
+}

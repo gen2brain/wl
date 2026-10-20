@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "fmt"
-	"math"
 	"strconv"
 
 	"codeberg.org/tesselslate/wl/meta"
@@ -120,11 +119,10 @@ func (c *EnumCtx) stringerBitfield() {
 // that all enum values are contiguous from 0 to N.
 func (c *EnumCtx) stringerCont() {
 	indices := c.stringerLiteral()
-	idxType := smallestType(indices[len(indices)-1])
 
 	c.Fmt(
-		"var idx%s%s = [...]%s{",
-		c.IfaceCtx.pascal, c.pascal, idxType,
+		"var idx%s%s = [...]uint32{",
+		c.IfaceCtx.pascal, c.pascal,
 	)
 	for _, idx := range indices {
 		c.Fmt("%d,", idx)
@@ -133,10 +131,7 @@ func (c *EnumCtx) stringerCont() {
 
 	c.Fmt(
 		`func (v %[1]s) String() string {
-			if v < 0 || v >= %[1]s(len(idx%[1]s)-1) {
-				return wire.FmtEnumInt("%[1]s", int32(v))
-			}
-			return str%[1]s[idx%[1]s[v]:idx%[1]s[v+1]]
+			return wire.FmtEnumIntArr("%[1]s", str%[1]s, idx%[1]s[:], int32(v))
 		}
 
 		`, c.IfaceCtx.pascal+c.pascal,
@@ -149,7 +144,7 @@ func (c *EnumCtx) stringerDiscont() {
 	indices := c.stringerLiteral()
 
 	c.Fmt(
-		"var map%[1]s%[2]s = map[%[1]s%[2]s]string{",
+		"var map%[1]s%[2]s = map[int32]string{",
 		c.IfaceCtx.pascal, c.pascal,
 	)
 	for i := range len(c.enum.Entries) {
@@ -163,10 +158,7 @@ func (c *EnumCtx) stringerDiscont() {
 
 	c.Fmt(
 		`func (v %[1]s) String() string {
-			if str, ok := map%[1]s[v]; ok {
-				return str
-			}
-			return wire.FmtEnumInt("%[1]s", int32(v))
+			return wire.FmtEnumIntMap("%[1]s", map%[1]s, int32(v))
 		}
 
 		`, c.IfaceCtx.pascal+c.pascal,
@@ -193,18 +185,4 @@ func (c *EnumCtx) stringerLiteral() []int {
 	indices = append(indices, l)
 
 	return indices
-}
-
-// smallestType returns the name of the smallest unsigned integer type which can
-// fit values up to and including n.
-func smallestType(n int) string {
-	if n <= math.MaxUint8 {
-		return "uint8"
-	} else if n <= math.MaxUint16 {
-		return "uint16"
-	} else if n <= math.MaxUint32 {
-		return "uint32"
-	} else {
-		return "uint64"
-	}
 }

@@ -32,12 +32,9 @@ type IsWrapper[T Type] interface {
 	}
 }
 
-// FmtEnumInt creates a formatted string representation of a signed Wayland
+// fmtEnumInt creates a formatted string representation of a signed Wayland
 // enum with the given integer value.
-//
-// This function exists to simplify generated code which would otherwise inline
-// the contents of this function.
-func FmtEnumInt(typ string, val int32) string {
+func fmtEnumInt(typ string, val int32) string {
 	b := strings.Builder{}
 	b.Grow(len(typ) + 13) // name, 2 parentheses, 10 digits, sign
 
@@ -47,6 +44,32 @@ func FmtEnumInt(typ string, val int32) string {
 	b.WriteByte(')')
 
 	return b.String()
+}
+
+// FmtEnumIntArr creates a formatted string representation of a signed Wayland
+// enum with the given integer value, using the provided data to look up the
+// name.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func FmtEnumIntArr(typ string, s string, a []uint32, val int32) string {
+	if val <= 0 || val >= int32(len(a)-1) {
+		return fmtEnumInt(typ, val)
+	}
+	return s[a[val]:a[val+1]]
+}
+
+// FmtEnumIntMap creates a formatted string representation of a signed Wayland
+// enum with the given integer value, using the provided map to look up the
+// name.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
+func FmtEnumIntMap(typ string, m map[int32]string, val int32) string {
+	if str, ok := m[val]; ok {
+		return str
+	}
+	return fmtEnumInt(typ, val)
 }
 
 // FmtEnumUint creates a formatted string representation of an unsigned Wayland
@@ -123,6 +146,9 @@ func Write(c *Conn, o *Object, b Builder, op uint16, fd []int) {
 
 // Prologue returns some basic information needed by generated code for
 // processing events and requests.
+//
+// This function exists to simplify generated code which would otherwise inline
+// the contents of this function.
 func Prologue[T IsWrapper[U], U Type](obj T) (o *Object, c *Conn, b Builder, dbg bool) {
 	o = Unwrap(obj)
 	c = o.conn

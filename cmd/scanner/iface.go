@@ -44,6 +44,7 @@ func (c *Ctx) Iface(i *meta.Interface) {
 	}
 
 	ic.Type()
+	ic.Destructor()
 
 	if ic.hasEvents {
 		ic.Events()
@@ -147,6 +148,27 @@ func (c *IfaceCtx) Events() {
 		c.Event(&evt)
 	}
 	c.Str("default:\nreturn wire.ErrOpInvalid\n}\nreturn nil}\n\n")
+}
+
+// Destructor writes the generic Destroy method for an interface, if one does
+// not exist.
+func (c *IfaceCtx) Destructor() {
+	for _, req := range c.iface.Requests {
+		if req.Name == "destroy" {
+			if req.Type != meta.ReqDestructor {
+				exitf("request named destroy but not destructor (%s)", c.iface.Name)
+			}
+			return
+		}
+	}
+
+	c.Fmt(
+		`func (S *%s) Destroy() {
+			wire.Unwrap(*S).Destroy()
+		}
+
+		`, c.pascal,
+	)
 }
 
 // Req writes the method to send a given [meta.Request].

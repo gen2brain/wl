@@ -106,6 +106,14 @@ const (
 	flagIdDeleted = 0x2000000000000000
 )
 
+// Destroy makes o inert.
+func (o *Object) Destroy() {
+	if o.g.Inert() {
+		panic("already destroyed object")
+	}
+	o.g.MarkInert()
+}
+
 // Conn returns the conn of o.
 func (o *Object) Conn() *Conn {
 	return o.conn

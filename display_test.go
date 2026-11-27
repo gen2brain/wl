@@ -1,8 +1,11 @@
 package wl_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"codeberg.org/tesselslate/wl"
 )
@@ -69,5 +72,33 @@ func TestDisplayGlobals(t *testing.T) {
 
 	if data.count == 0 {
 		t.Fatal("expected globals")
+	}
+}
+
+// TestDispatchContext checks that canceling the context wakes a blocked DispatchContext.
+func TestDispatchContext(t *testing.T) {
+	dpy, err := wl.NewDisplay("")
+	if err != nil {
+		t.Fatal(fmt.Errorf("open: %w", err))
+	}
+	defer dpy.Close()
+
+	if err := dpy.Roundtrip(); err != nil {
+		t.Fatal(fmt.Errorf("roundtrip: %w", err))
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+
+	start := time.Now()
+	if err := dpy.DispatchContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("dispatch: got %v, want %v", err, context.Canceled)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("dispatch returned after %v", d)
+	}
+
+	if err := dpy.Roundtrip(); err != nil {
+		t.Fatal(fmt.Errorf("roundtrip after cancel: %w", err))
 	}
 }

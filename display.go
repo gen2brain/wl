@@ -1,6 +1,7 @@
 package wl
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -152,6 +153,11 @@ func (d *Display) Close() error {
 // A non-nil error return is fatal and signifies that the Display should be
 // closed.
 func (d *Display) Dispatch() error {
+	return d.DispatchContext(context.Background())
+}
+
+// DispatchContext is like Dispatch, but also returns ctx.Err() when ctx is done before a full event is available.
+func (d *Display) DispatchContext(ctx context.Context) error {
 	// Process all queued data from the reader.
 	for {
 		done := false
@@ -187,6 +193,8 @@ func (d *Display) Dispatch() error {
 			d.rq.WriteFd(msg.fd)
 		case err := <-d.readErr:
 			return err
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 }

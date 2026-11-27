@@ -1,6 +1,6 @@
-wl,codeberg.org/tesselslate/wl
-ext,codeberg.org/tesselslate/wl-protocols/ext
-wp,codeberg.org/tesselslate/wl-protocols/wp
-xdg,codeberg.org/tesselslate/wl-protocols/xdg
-zwp,codeberg.org/tesselslate/wl-protocols/zwp
-zxdg,codeberg.org/tesselslate/wl-protocols/zxdg
+wl,github.com/gen2brain/wl
+ext,github.com/gen2brain/wl-protocols/ext
+wp,github.com/gen2brain/wl-protocols/wp
+xdg,github.com/gen2brain/wl-protocols/xdg
+zwp,github.com/gen2brain/wl-protocols/zwp
+zxdg,github.com/gen2brain/wl-protocols/zxdg

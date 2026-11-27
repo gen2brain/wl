@@ -1,4 +1,4 @@
-module codeberg.org/tesselslate/wl
+module github.com/gen2brain/wl
 
 go 1.23.0
 

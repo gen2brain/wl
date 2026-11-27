@@ -7,7 +7,7 @@ import (
 	"go/format"
 	"strings"
 
-	"codeberg.org/tesselslate/wl/meta"
+	"github.com/gen2brain/wl/meta"
 )
 
 var errNewIdNoIface = errors.New("new_id without interface in arg")

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/tesselslate/wl/meta"
+	"github.com/gen2brain/wl/meta"
 )
 
 // ifaceWriter generates code for a single Wayland protocol interface.

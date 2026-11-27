@@ -4,7 +4,7 @@
 display server protocol.
 
 A pre-generated set of bindings for the core Wayland protocol is made available
-through this package. The [wl-protocols](https://codeberg.org/tesselslate/wl-protocols)
+through this package. The [wl-protocols](https://github.com/gen2brain/wl-protocols)
 repository contains bindings for most protocols available in [wayland-protocols](https://gitlab.freedesktop.org/wayland/wayland-protocols).
 
 # Status

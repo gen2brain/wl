@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"codeberg.org/tesselslate/wl/meta"
+	"github.com/gen2brain/wl/meta"
 )
 
 // eventWriter generates efficient code for unmarshaling Wayland events.

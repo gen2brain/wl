@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"testing"
 
-	"codeberg.org/tesselslate/wl/meta"
+	"github.com/gen2brain/wl/meta"
 )
 
 //go:embed wayland.xml

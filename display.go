@@ -392,7 +392,7 @@ func (d *Display) read() {
 	var n, oobn int
 	var err error
 	for !errors.Is(err, io.EOF) {
-		clear(fd)
+		fd = fd[:0]
 
 		// Read data from the Unix socket.
 		n, oobn, _, _, err = d.conn.ReadMsgUnix(buf[:], fdbuf[:])
